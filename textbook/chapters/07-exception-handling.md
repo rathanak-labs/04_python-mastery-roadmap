@@ -1,113 +1,149 @@
-# Chapter 07: Exception Handling
+# Chapter 07 — Exception Handling
+
+**Level:** Beginner to intermediate · **Prerequisites:** Chapters 01–06 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Explain exceptions as runtime objects, distinguish error handling from validation, use try/except/else/finally correctly, define domain exceptions, preserve causal context, and design reliable error boundaries.
 
-## 1. Definition and mental model
-Exception hierarchy, try/except/else/finally, raise, chaining, custom exceptions, and error boundaries. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why exceptions exist
+A function cannot always return a normal result. A file may not exist, a network request may time out, or input may be invalid. Exceptions provide a control-flow path for reporting failures without requiring every function to return a special error code.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Exception Handling provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+An exception should describe an exceptional condition relative to the operation's contract. It should not replace ordinary branching when an outcome is expected and common.
 
-## 3. Python internals
-Exceptions are objects propagated while frames unwind. The first matching handler receives the exception; finally executes during normal and exceptional exits.
+## 2. A complete try statement
 
-Tracebacks retain frame information; propagation unwinds frames until a handler is found. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+def parse_quantity(raw: str) -> int:
+    try:
+        quantity = int(raw)
+    except ValueError as exc:
+        raise ValueError("quantity must be a whole number") from exc
+    else:
+        if quantity <= 0:
+            raise ValueError("quantity must be positive")
+        return quantity
+    finally:
+        print("parse attempt finished")
+~~~
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+Walkthrough:
+1. Python enters the try suite and calls int(raw).
+2. If conversion raises ValueError, the matching except handler binds the exception to exc.
+3. raise creates a new error with clearer domain context and from exc preserves the original cause.
+4. If conversion succeeds, the else suite runs. It is not executed after an exception from the try suite.
+5. finally executes whether the operation succeeds or fails after entering the try.
+6. The return is still completed after finally runs.
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+Do not return from finally: it can suppress an exception or override a return value, hiding important behavior.
 
-print(demonstrate("trace this call"))
-```
+## 3. Exception hierarchy and narrow catches
+Most application exceptions derive from Exception. BaseException also includes process-control exceptions such as KeyboardInterrupt and SystemExit; ordinary application code should generally not catch BaseException.
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+Catch the narrowest useful type. Catching Exception at a boundary can be appropriate when logging and translating an unexpected failure, but catching it deep inside a helper often hides programming errors.
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+~~~python
+try:
+    number = int(user_text)
+except ValueError:
+    print("Enter a valid integer.")
+~~~
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+This is better than a bare except because it handles the failure the code expects without swallowing unrelated errors.
 
-## 7. Common mistakes and debugging
-Bare except, swallowed errors, exceptions for ordinary branching, returning from finally, overly broad handlers.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+## 4. Define domain-specific exceptions
+A domain exception communicates the meaning of a failure in your application:
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+~~~python
+class InsufficientStockError(Exception):
+    """Raised when a requested quantity exceeds available stock."""
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+def reserve_stock(available: int, requested: int) -> int:
+    if requested > available:
+        raise InsufficientStockError(
+            f"requested {requested}, available {available}"
+        )
+    return available - requested
+~~~
 
-## 11. Real-world applications
-Validation, network/database boundaries, cleanup, and resilient services.
+Callers can catch InsufficientStockError without depending on the exact implementation details of the inventory service. Keep the exception hierarchy small and meaningful.
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+## 5. Propagation and traceback
+When an exception is raised, normal execution of the current frame stops. Python searches for a matching handler while unwinding the call stack. If none is found, the interpreter reports an uncaught exception with a traceback showing the call path.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+~~~text
+main()
+  |
+service()
+  |
+repository()
+  | raises OSError
+  |
+unwind repository frame
+  |
+unwind service frame
+  |
+matching handler in main()
+~~~
 
-## 14. Flashcards
-- **Core idea:** Exception Handling — Exception hierarchy.
-- **Runtime:** Exceptions are objects propagated while frames unwind.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+Use raise with no argument inside an except block to re-raise the same exception. Use raise NewError(...) from exc when translating a lower-level error into a higher-level domain error. Use from None only when intentionally suppressing displayed context.
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+## 6. Error boundaries and recovery
+Handle an error where you can make a meaningful decision:
+- A parser can report invalid syntax.
+- A service can translate infrastructure errors into domain errors.
+- An HTTP handler can map a known domain error to a status response.
+- The process boundary can log an unexpected exception and exit safely.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+Do not log and re-raise the same error at every layer; this creates duplicate logs. Log once at the boundary that has enough context to diagnose the failure.
+
+## 7. Cleanup: finally versus context managers
+finally is useful for cleanup in low-level code, but resource-owning APIs should usually expose context managers:
+
+~~~python
+with open("data.txt", encoding="utf-8") as stream:
+    contents = stream.read()
+~~~
+
+The with protocol makes resource ownership visible and handles exceptions during the body. A database transaction manager may also commit on success and roll back on failure.
+
+## 8. Common mistakes
+- Bare except or except BaseException.
+- Swallowing an exception and continuing with invalid state.
+- Raising a generic Exception for a specific domain failure.
+- Using exceptions for normal conditions that should be represented by a return value or branch.
+- Losing the original cause when translating errors.
+- Returning from finally.
+- Logging the same exception at every layer.
+
+## 9. Best practices and performance
+Validate expected user input close to the boundary. Keep exceptions specific and documented. Avoid using exceptions for routine loop control. Exception creation and traceback capture are more expensive than ordinary branches, but correctness and clarity matter more than micro-optimizing rare failures. Do not use performance as an excuse to hide invalid state.
+
+Use exceptions when an operation cannot fulfill its contract; use ordinary return values for normal alternative outcomes. For example, a search API might return None when “not found” is expected, but a database connection failure should raise an exception.
+
+## 10. Language comparison
+- **C:** commonly uses return codes and errno; exceptions are not native to C.
+- **Java:** checked and unchecked exceptions are part of its type-system conventions; Python exceptions are generally unchecked.
+- **JavaScript:** uses throw/try/catch, with different async rejection behavior.
+- **PHP:** supports exceptions and errors; its Throwable hierarchy differs.
+
+## 11. Practice lab
+1. Parse an integer and distinguish invalid text from a negative value.
+2. Define a domain exception for an unavailable product.
+3. Chain a low-level exception into a domain-level error.
+4. Write a context manager that releases a resource after a raised exception.
+5. Add tests for both the success and failure paths.
+
+**Challenge:** build a service that imports a CSV file. Translate malformed rows into a domain-specific validation report, preserve unexpected I/O failures, and ensure the file closes for every path.
+
+## Interview check
+- What is an exception object?
+- Explain try/except/else/finally.
+- Why catch narrow exception types?
+- What is exception chaining?
+- Where should an application log an exception?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [Errors and exceptions tutorial](https://docs.python.org/3/tutorial/errors.html)
+- [Built-in exceptions](https://docs.python.org/3/library/exceptions.html)
+- [The raise statement](https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement)

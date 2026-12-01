@@ -1,113 +1,132 @@
-# Chapter 10: Context Managers
+# Chapter 10 — Context Managers
+
+**Level:** Intermediate · **Prerequisites:** Chapters 01–09 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Explain deterministic resource cleanup, use the with statement, implement __enter__/__exit__, create generator-based context managers, understand exception suppression, and apply context managers to files, locks, transactions, and temporary state.
 
-## 1. Definition and mental model
-Resource lifetime boundaries, with, enter/exit methods, and contextlib. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why context managers exist
+Some operations have a beginning and an end: open/close a file, acquire/release a lock, begin/commit a transaction, create/remove a temporary directory. If cleanup is scattered across many return and exception paths, it is easy to forget one.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Context Managers provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+A context manager packages setup and teardown into a reusable protocol. The with statement makes the lifetime boundary visible in the code.
 
-## 3. Python internals
-The with statement calls `__enter__`, runs the body, then calls `__exit__`, including when the body raises after successful entry.
+## 2. The with statement
 
-The manager tracks resource state; enter/exit bracket the body and exit may suppress an exception if designed to do so. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+with open("notes.txt", "w", encoding="utf-8") as stream:
+    stream.write("hello\n")
+~~~
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+Python evaluates the context expression, calls its __enter__ method, binds the result to stream, executes the suite, and calls __exit__ when leaving the suite. Exit runs when the body completes normally or raises. If __enter__ itself fails, __exit__ is not called because entry did not complete.
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+## 3. Implement the protocol
 
-print(demonstrate("trace this call"))
-```
+~~~python
+class ManagedResource:
+    def __enter__(self):
+        print("acquire")
+        return self
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+    def __exit__(self, exc_type, exc_value, traceback):
+        print("release")
+        return False
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+with ManagedResource() as resource:
+    print("work")
+~~~
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+Expected order:
+1. acquire
+2. work
+3. release
 
-## 7. Common mistakes and debugging
-Acquiring resources before with, suppressing exceptions accidentally, assuming exit runs when enter fails.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+The three arguments to __exit__ describe an exception if one is propagating; they are None when the body completed normally. Returning False (or another falsey value) means do not suppress the exception. Returning a truthy value suppresses it. Suppression should be rare and explicit.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+## 4. Generator-based context manager
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+~~~python
+from contextlib import contextmanager
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+@contextmanager
+def managed_value(value):
+    print("acquire")
+    try:
+        yield value
+    finally:
+        print("release")
 
-## 11. Real-world applications
-Files, locks, transactions, temporary directories, and tracing spans.
+with managed_value("resource") as resource:
+    assert resource == "resource"
+~~~
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+The decorated generator must yield exactly once for a normal single-use context manager. Code before yield is setup; code after yield is teardown. The finally suite runs if the body raises, allowing cleanup.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+## 5. Exception flow
+When the body raises, the exception is passed to __exit__. The manager can inspect the exception type/value/traceback and decide whether to suppress it. Most resource managers should clean up and allow the exception to propagate.
 
-## 14. Flashcards
-- **Core idea:** Context Managers — Resource lifetime boundaries.
-- **Runtime:** The with statement calls `__enter__`, runs the body, then calls `__exit__`, including when the body raises after successful entry.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+~~~text
+enter resource
+     |
+run with-body
+     |
+  success? -------- no
+     |              |
+     v              v
+exit(None...)    exit(exception...)
+     |              |
+cleanup          cleanup
+     |              |
+continue         re-raise unless suppressed
+~~~
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+## 6. Real-world uses
+- Files: close streams and flush buffers.
+- Locks: release mutual-exclusion locks.
+- Database transactions: commit on success and roll back on failure, according to the library's contract.
+- Temporary directories: remove temporary data.
+- Decimal local contexts: scope arithmetic settings.
+- Mock patches in tests: restore replaced behavior.
+- Timing/tracing: measure a block's duration and record it.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+Context managers are not limited to resources. They are useful whenever setup and teardown must be paired reliably.
+
+## 7. Common mistakes
+- Acquiring a resource before the with block, then forgetting cleanup if entry fails.
+- Returning True from __exit__ unintentionally and swallowing exceptions.
+- Assuming __exit__ runs if __enter__ fails.
+- Yielding multiple times from a single-use contextmanager generator.
+- Keeping a lock held longer than necessary.
+- Assuming every database library commits automatically on context exit; read that library's exact contract.
+
+## 8. Best practices and when to use
+Use with whenever an API provides a context manager for a resource. Keep the body as short as practical so locks and transactions are not held unnecessarily. Prefer contextlib helpers over hand-written protocol classes for simple cases. Do not use a context manager merely to wrap a single assignment with no cleanup or scoped behavior.
+
+## 9. Performance and correctness
+The protocol adds method calls around the body, generally negligible compared with the safety of reliable cleanup. The critical performance issue is often the lifetime of the resource: a lock held too long reduces concurrency; a transaction held too long increases contention. Scope resource ownership intentionally.
+
+## 10. Language comparison
+- **C:** cleanup often uses goto-based cleanup paths or disciplined manual close calls.
+- **Java:** try-with-resources has a similar deterministic cleanup role.
+- **JavaScript:** try/finally and using declarations provide cleanup patterns, with different runtime details.
+- **PHP:** try/finally and resource wrappers provide analogous cleanup, while Python's protocol is generalized across objects.
+
+## 11. Practice lab
+1. Use with to write and read a file.
+2. Implement a context manager that prints entry/exit.
+3. Raise an exception inside the block and verify cleanup runs.
+4. Use contextlib.contextmanager to manage a temporary setting.
+5. Implement a lock-protected critical section and keep the lock scope minimal.
+
+**Challenge:** write a transaction context manager for a small SQLite example. Commit after successful work and roll back on failure; test both outcomes and document the exact connection/transaction semantics.
+
+## Interview check
+- What methods make a context manager?
+- What are the three __exit__ arguments?
+- When is an exception suppressed?
+- Why is cleanup more reliable than relying on garbage collection?
+- What happens if __enter__ raises?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [The with statement](https://docs.python.org/3/reference/compound_stmts.html#the-with-statement)
+- [contextlib](https://docs.python.org/3/library/contextlib.html)
+- [PEP 343: The with statement](https://peps.python.org/pep-0343/)

@@ -1,113 +1,158 @@
-# Chapter 06: File Handling
+# Chapter 06 — File Handling
+
+**Level:** Beginner to intermediate · **Prerequisites:** Chapters 01–05 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Read and write text and binary files safely, choose encodings and paths explicitly, explain buffering and cursor state, use context managers, and process large files without loading them entirely into memory.
 
-## 1. Definition and mental model
-Text and binary streams, paths, encodings, buffering, context managers, CSV, JSON, and temporary files. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why file handling exists
+A program's memory is temporary. Files provide persistent storage and a way to exchange data with other programs. A file API must manage an operating-system resource, track a cursor, translate bytes to text when requested, and handle failures such as missing files or permission errors.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. File Handling provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+The core distinction is **text versus bytes**:
+- Text is decoded characters. An encoding such as UTF-8 maps bytes to Unicode text.
+- Binary data is raw bytes and must not be decoded unless its format defines an encoding.
 
-## 3. Python internals
-A file object wraps an OS resource and tracks buffering and cursor state. A context manager ensures cleanup after the block exits.
+## 2. Paths are not just strings
+Use pathlib.Path to compose paths and inspect filesystem objects:
 
-The Python file object owns a lower-level descriptor; `with` brackets work with enter/exit cleanup. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+from pathlib import Path
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+data_dir = Path("data")
+data_dir.mkdir(exist_ok=True)
+report_path = data_dir / "report.txt"
+~~~
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+The slash operator joins path components using platform-appropriate rules. A relative path is interpreted relative to the process's current working directory, not necessarily the script's directory. For stable application paths, deliberately choose a base directory, such as a configuration directory or Path(__file__).resolve().parent.
 
-print(demonstrate("trace this call"))
-```
+## 3. Read and write text safely
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+~~~python
+from pathlib import Path
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+path = Path("notes.txt")
+path.write_text("Python\nFiles\n", encoding="utf-8")
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+text = path.read_text(encoding="utf-8")
+print(text)
+~~~
 
-## 7. Common mistakes and debugging
-Unclosed files, assumed working directory, default encoding assumptions, reading huge files at once, unsafe paths.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+Line-by-line:
+1. Path("notes.txt") creates a path object; it does not create the file.
+2. write_text opens, writes, and closes the file internally.
+3. encoding="utf-8" makes the byte-to-text representation explicit.
+4. read_text reads the content and decodes it with the same encoding.
+5. The returned value is a Python str, not bytes.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+For large files, stream lines:
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+~~~python
+with Path("large.log").open(encoding="utf-8") as stream:
+    for line_number, line in enumerate(stream, start=1):
+        if "ERROR" in line:
+            print(line_number, line.rstrip())
+~~~
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+This keeps memory use roughly bounded by the current line and processing state rather than the entire file size.
 
-## 11. Real-world applications
-ETL, configuration, logs, exports, and uploads.
+## 4. The with statement and resource lifetime
+Opening a file acquires an OS resource. If an exception occurs before close, an unclosed file can leak a descriptor and buffered data may not be flushed. A context manager guarantees cleanup after successful entry:
+
+~~~python
+with open("report.txt", "w", encoding="utf-8") as stream:
+    stream.write("completed\n")
+~~~
+
+The with statement calls the manager's __enter__, executes the suite, and then calls __exit__. The exit method runs during exception unwinding too. Do not rely on garbage collection timing to close files.
+
+## 5. Binary files
+Use binary mode for images, archives, compressed data, and other non-text formats:
+
+~~~python
+from pathlib import Path
+
+payload = bytes([0, 1, 2, 255])
+Path("sample.bin").write_bytes(payload)
+assert Path("sample.bin").read_bytes() == payload
+~~~
+
+In binary mode, read/write values are bytes-like objects. No text encoding or newline translation is applied.
+
+## 6. Structured formats: JSON and CSV
+Do not invent a custom delimiter format when a standard format fits:
+
+~~~python
+import json
+from pathlib import Path
+
+record = {"id": 7, "active": True}
+path = Path("record.json")
+path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+loaded = json.loads(path.read_text(encoding="utf-8"))
+assert loaded == record
+~~~
+
+JSON represents common data values, not arbitrary Python objects. Validate data after parsing because external input may be malformed or have the wrong shape. For CSV, use csv.reader or csv.DictReader rather than splitting on commas: quoted fields can contain commas and newlines.
+
+## 7. Internals: buffering, cursor, descriptor
+A Python file object wraps a lower-level file descriptor and may buffer data. The object tracks its current position. Buffered writes may not reach storage until flush or close. The context manager closes the stream, which flushes buffered output when possible.
+
+~~~text
+Python file object
+  |-- encoding / decoding (text mode)
+  |-- buffer
+  |-- cursor position
+  |
+OS file descriptor
+  |
+filesystem
+~~~
+
+A file descriptor is an OS-level handle, not a Python object. The Python wrapper owns the responsibility for using and closing it.
+
+## 8. Atomic writes and durability
+For important configuration or state files, writing directly over the destination can leave a partial file if the process fails. A common safer pattern is write a temporary file in the same directory, flush/close it, then replace the destination with Path.replace or os.replace. Exact crash-durability guarantees depend on the operating system and filesystem; atomic replacement is not the same as a database transaction.
+
+## 9. Common mistakes
+- Omitting encoding and relying on machine defaults.
+- Assuming a relative path is relative to the source file.
+- Reading a multi-gigabyte file with read() when streaming is appropriate.
+- Forgetting to close streams.
+- Treating binary bytes as text without decoding.
+- Using split(",") to parse CSV.
+- Trusting unvalidated JSON from an external source.
+- Building paths from untrusted user input without restricting traversal.
+
+## 10. Best practices, complexity, and security
+Use with for resource management. Specify text encodings. Stream large inputs. Validate parsed structures. Avoid unsafe deserialization of untrusted data; do not use pickle for untrusted files. Treat filenames and paths as untrusted input in web applications. Reading n bytes is O(n) time; reading the entire file requires O(n) memory, while line streaming can use O(k) memory where k is the largest line plus processing state.
+
+Use pathlib for filesystem paths, text mode for human-readable encoded data, and binary mode for raw bytes. Do not use local files as a substitute for a transactional database when concurrent writes and consistency matter.
+
+## 11. Language comparison
+- **C:** uses file descriptors and FILE streams; Python wraps resources in file objects and context managers.
+- **Java:** try-with-resources has a similar deterministic cleanup purpose to Python with.
+- **JavaScript:** Node streams support chunked asynchronous I/O; Python offers file iterators and async libraries for specific cases.
+- **PHP:** file functions and streams provide access; Python's with protocol gives a general cleanup abstraction.
 
 ## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+1. Copy a text file while preserving UTF-8.
+2. Count lines and words in a large file by streaming.
+3. Read/write JSON and validate required keys and value types.
+4. Parse a CSV file with quoted commas.
+5. Implement a safe replace-based configuration update.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** build a log analyzer that streams a large log, counts severity levels, reports malformed lines, and writes a JSON summary. Measure peak memory and explain why it scales with line size rather than total file size.
 
-## 14. Flashcards
-- **Core idea:** File Handling — Text and binary streams.
-- **Runtime:** A file object wraps an OS resource and tracks buffering and cursor state.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- Text mode versus binary mode?
+- Why specify encoding?
+- What does a context manager guarantee?
+- Why stream a large file?
+- Why is pickle unsafe for untrusted data?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [Reading and writing files](https://docs.python.org/3/tutorial/inputoutput.html#reading-and-writing-files)
+- [pathlib](https://docs.python.org/3/library/pathlib.html)
+- [io and text encodings](https://docs.python.org/3/library/io.html)
+- [csv](https://docs.python.org/3/library/csv.html)
+- [json](https://docs.python.org/3/library/json.html)
