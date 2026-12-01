@@ -172,3 +172,20 @@ Use lists for ordered mutable sequences, tuples for fixed groupings, dicts for k
 - [Execution model](https://docs.python.org/3/reference/executionmodel.html)
 - [Garbage collector interface](https://docs.python.org/3/library/gc.html)
 - [PEP 8](https://peps.python.org/pep-0008/)
+
+## Study checkpoint
+
+**Key takeaways**
+- Names bind to objects; assignment is not a copy operation.
+- Mutability, identity, and equality are different concepts.
+- CPython internals explain one implementation; the language reference defines portable behavior.
+
+**Flashcards**
+- Q: What does is compare? A: Object identity.
+- Q: Why can alias.append(x) affect another name? A: Both names may reference the same mutable list.
+- Q: What is a shallow copy? A: A new outer container whose nested references may still be shared.
+
+**Mini quiz**
+1. Explain why 0.1 + 0.2 may not equal 0.3 exactly.
+2. Draw the object-reference diagram for a list and its alias.
+3. When should Decimal be preferred to float?

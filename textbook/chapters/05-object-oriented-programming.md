@@ -163,3 +163,20 @@ Use a class when state and related behavior have a meaningful lifecycle or invar
 - [Data model: special method names](https://docs.python.org/3/reference/datamodel.html#special-method-names)
 - [Descriptor HOWTO](https://docs.python.org/3/howto/descriptor.html)
 - [dataclasses](https://docs.python.org/3/library/dataclasses.html)
+
+## Study checkpoint
+
+**Key takeaways**
+- Classes model state and behavior; instances hold per-object state.
+- Composition is often easier to evolve than inheritance.
+- Descriptors explain method binding and properties.
+
+**Flashcards**
+- Q: What does self refer to? A: The instance supplied to a bound instance method.
+- Q: What does default_factory do in a dataclass? A: Creates a fresh default value for each instance.
+- Q: What does MRO determine? A: The order used for attribute/method lookup.
+
+**Mini quiz**
+1. Why is a mutable class attribute dangerous for per-instance state?
+2. What is the difference between __new__ and __init__?
+3. When should you prefer a function over a class?

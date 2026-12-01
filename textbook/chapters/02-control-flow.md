@@ -157,3 +157,20 @@ Use for for iterables and known traversal; while for condition-driven repetition
 - [Python tutorial: control flow](https://docs.python.org/3/tutorial/controlflow.html)
 - [Compound statements reference](https://docs.python.org/3/reference/compound_stmts.html)
 - [Iterator types](https://docs.python.org/3/library/stdtypes.html#iterator-types)
+
+## Study checkpoint
+
+**Key takeaways**
+- Conditions use truth testing and short-circuit evaluation.
+- for loops consume iterators; while loops repeat while a condition is true.
+- break, continue, and loop-else have distinct semantics.
+
+**Flashcards**
+- Q: What ends a for loop? A: Iterator exhaustion via StopIteration.
+- Q: What does continue do? A: Skips to the next iteration.
+- Q: When does loop-else run? A: When the loop finishes without break.
+
+**Mini quiz**
+1. What values does range(2, 7, 2) produce?
+2. Why must a guard appear before a potentially unsafe attribute access?
+3. When is match clearer than if/elif?

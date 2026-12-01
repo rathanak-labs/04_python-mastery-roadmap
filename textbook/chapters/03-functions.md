@@ -163,3 +163,20 @@ Use a function when behavior deserves a name, reuse, or independent test. Avoid 
 - [Defining functions](https://docs.python.org/3/tutorial/controlflow.html#defining-functions)
 - [Function parameters](https://docs.python.org/3/tutorial/controlflow.html#more-on-defining-functions)
 - [Execution model](https://docs.python.org/3/reference/executionmodel.html)
+
+## Study checkpoint
+
+**Key takeaways**
+- A def statement creates a function object; calling it creates an execution frame.
+- Default argument expressions are evaluated once at function definition.
+- Closures retain access to enclosing bindings.
+
+**Flashcards**
+- Q: Parameter versus argument? A: Parameter is the function's local input name; argument is the value supplied by the caller.
+- Q: What is LEGB? A: Local, Enclosing, Global, Built-in lookup.
+- Q: Why use None as a mutable-default sentinel? A: To create a fresh mutable object per call.
+
+**Mini quiz**
+1. What does a function return if execution reaches the end without return?
+2. Explain how a closure can outlive its outer function call.
+3. When should a parameter be keyword-only?

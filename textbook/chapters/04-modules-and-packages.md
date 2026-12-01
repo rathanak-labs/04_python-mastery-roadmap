@@ -134,3 +134,20 @@ Use a package when related modules need a namespace. A one-file script does not 
 - [Python tutorial: modules](https://docs.python.org/3/tutorial/modules.html)
 - [venv](https://docs.python.org/3/library/venv.html)
 - [Packaging Python Projects](https://packaging.python.org/en/latest/tutorials/packaging-projects/)
+
+## Study checkpoint
+
+**Key takeaways**
+- Modules provide namespaces; packages organize related modules.
+- Imports are cached in sys.modules.
+- Import-time side effects and circular dependencies make systems harder to test.
+
+**Flashcards**
+- Q: What is sys.modules? A: The module cache mapping import names to module objects.
+- Q: What does the main guard protect? A: CLI execution from running during import.
+- Q: What does venv isolate? A: Project package installations from other environments.
+
+**Mini quiz**
+1. Why can a circular import expose a partially initialized module?
+2. Why is a src layout useful?
+3. Why is a virtual environment not a security sandbox?
