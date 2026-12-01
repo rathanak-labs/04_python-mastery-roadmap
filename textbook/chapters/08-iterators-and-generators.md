@@ -141,7 +141,7 @@ Use iterables in public APIs when consumers should choose eager or lazy processi
 - [Generators](https://docs.python.org/3/reference/expressions.html#yield-expressions)
 - [Python tutorial: generators](https://docs.python.org/3/tutorial/classes.html#generators)
 
-## 13. Line-by-line worked lab: a lazy transformation
+## 12. Line-by-line worked lab: a lazy transformation
 
 ~~~python
 def positive_squares(values):
@@ -183,7 +183,7 @@ The generator retains its local iterator and instruction position while suspende
 3. How can a suspended generator accidentally keep a resource alive?
 
 
-## 14. Worked execution trace: generator suspension and resumption
+## 13. Worked execution trace: generator suspension and resumption
 
 ~~~python
 def events():
