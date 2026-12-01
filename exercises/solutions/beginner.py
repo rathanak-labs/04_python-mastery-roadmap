@@ -9,6 +9,7 @@ import json
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 
@@ -19,6 +20,8 @@ def convert_temperature(value: float, from_unit: str, to_unit: str) -> float:
     if not math.isfinite(value):
         raise ValueError("temperature must be finite")
 
+    if not isinstance(from_unit, str) or not isinstance(to_unit, str):
+        raise TypeError("units must be strings")
     source = from_unit.strip().upper()
     target = to_unit.strip().upper()
     if source not in {"C", "F"} or target not in {"C", "F"}:
@@ -80,9 +83,7 @@ def play_guessing_game(
         raise ValueError("max_attempts must be at least 1")
 
     attempts_used = 0
-    for guess in guesses:
-        if attempts_used == max_attempts:
-            break
+    for guess in islice(guesses, max_attempts):
         if isinstance(guess, bool) or not isinstance(guess, int):
             raise TypeError("each guess must be an integer")
         attempts_used += 1
