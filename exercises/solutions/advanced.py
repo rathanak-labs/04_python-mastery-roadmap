@@ -1,8 +1,8 @@
 """Reference implementation for the Level 4 async worker-pool exercise.
 
-A bounded queue provides backpressure, TaskGroup owns worker lifetimes, and
-normal job failures are returned as values so one failed job does not kill
-unrelated work. Cancellation is deliberately allowed to propagate.
+A bounded queue supplies backpressure; TaskGroup scopes worker lifetimes.
+Ordinary job failures become JobResult values. Cancellation remains a
+control-flow signal and is never converted into an ordinary job failure.
 """
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ class AsyncWorkerPool:
     """A single-use async worker pool with bounded pending work.
 
     Queue capacity bounds pending queue entries, not active jobs or producer
-    tasks. Applications should bound the number of concurrent submitters too.
+    tasks. Applications should bound concurrent submitters too.
 
     Normal context exit drains accepted jobs. cancel() is the explicit forced
     shutdown operation: it cancels active jobs and settles queued submissions.
@@ -83,13 +83,15 @@ class AsyncWorkerPool:
         self._closed = False
         self._lifecycle_lock = asyncio.Lock()
         self._task_group: asyncio.TaskGroup | None = None
+        self._entered = False
 
     async def __aenter__(self) -> AsyncWorkerPool:
-        if self._started or self._closed:
+        if self._entered:
             raise RuntimeError("worker pool instances are single-use")
-
+        self._entered = True
         self._started = True
         self._accepting = True
+
         group = asyncio.TaskGroup()
         await group.__aenter__()
         self._task_group = group
@@ -124,10 +126,10 @@ class AsyncWorkerPool:
         self,
         operation: Callable[[], Awaitable[T]],
     ) -> JobResult[T]:
-        """Enqueue an awaitable operation, then await its outcome.
+        """Enqueue an awaitable operation and wait for its final outcome.
 
-        job_timeout applies only after a worker starts the operation. Queue
-        waiting is intentionally governed by backpressure, not this timeout.
+        job_timeout applies only after a worker starts the operation; queue
+        waiting is governed by backpressure and has no implicit deadline.
         """
         if not callable(operation):
             raise TypeError("operation must be callable")
@@ -138,23 +140,17 @@ class AsyncWorkerPool:
         completion: asyncio.Future[JobResult[T]] = loop.create_future()
         job = _Job(str(uuid4()), operation, completion)
 
-        # Hold the lock while waiting for queue capacity. Shutdown takes this
-        # same lock before closing admission, so no accepted submitter can be
-        # left blocked behind already-enqueued stop sentinels.
         async with self._lifecycle_lock:
             if not self._accepting:
                 raise PoolClosedError("worker pool is not accepting jobs")
             await self._queue.put(job)
 
-        try:
-            return await completion
-        except asyncio.CancelledError:
-            # If the caller loses interest after enqueueing, the worker still
-            # consumes the job, but avoids setting a result on a cancelled future.
-            raise
+        # shield prevents cancellation of this caller from cancelling the
+        # shared completion future while the worker still owns the queued job.
+        return await asyncio.shield(completion)
 
     async def join(self) -> None:
-        """Wait for all queued items to be acknowledged, successful or not."""
+        """Wait until all queue items have been acknowledged, regardless of outcome."""
         await self._queue.join()
 
     async def _worker(self) -> None:
