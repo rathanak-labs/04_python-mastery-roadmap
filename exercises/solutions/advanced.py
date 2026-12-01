@@ -80,6 +80,7 @@ class AsyncWorkerPool:
         self._closed = False
         self._lifecycle_lock = asyncio.Lock()
         self._shutdown_event = asyncio.Event()
+        self._pending_enqueues: set[asyncio.Task[None]] = set()
         self._task_group: asyncio.TaskGroup | None = None
         self._entered = False
 
@@ -149,6 +150,7 @@ class AsyncWorkerPool:
             if not self._accepting:
                 raise PoolClosedError("worker pool is not accepting jobs")
             enqueue_task = asyncio.create_task(self._queue.put(job))
+            self._pending_enqueues.add(enqueue_task)
 
         shutdown_task = asyncio.create_task(self._shutdown_event.wait())
         try:
@@ -156,8 +158,11 @@ class AsyncWorkerPool:
                 (enqueue_task, shutdown_task),
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            if enqueue_task not in done:
-                enqueue_task.cancel()
+            if enqueue_task not in done or (
+                enqueue_task.cancelled() and self._shutdown_event.is_set()
+            ):
+                if not enqueue_task.done():
+                    enqueue_task.cancel()
                 await asyncio.gather(enqueue_task, return_exceptions=True)
                 raise PoolClosedError("worker pool shut down before the job was admitted")
             await enqueue_task
@@ -169,6 +174,7 @@ class AsyncWorkerPool:
         finally:
             shutdown_task.cancel()
             await asyncio.gather(shutdown_task, return_exceptions=True)
+            self._pending_enqueues.discard(enqueue_task)
 
         result = await asyncio.shield(completion)
         return JobResult(
@@ -224,6 +230,11 @@ class AsyncWorkerPool:
         async with self._lifecycle_lock:
             self._accepting = False
             self._shutdown_event.set()
+            pending = tuple(self._pending_enqueues)
+            for enqueue_task in pending:
+                enqueue_task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
 
     async def _drain_and_stop(self) -> None:
         await self._stop_accepting()
