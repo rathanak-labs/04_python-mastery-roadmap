@@ -18,7 +18,7 @@ jobs:
       - run: ruff check .
       - run: mypy --ignore-missing-imports textbook/examples exercises/solutions
       - run: mypy --ignore-missing-imports exercises/solutions/library_demo/src
-      - run: pytest
+      - run: pytest tests exercises/solutions/library_demo/tests
 
   optional-examples:
     runs-on: ubuntu-latest
