@@ -200,3 +200,72 @@ For an adjacency-list graph, traversal is O(V + E). This teaching version copies
 1. Why can list membership make duplicate detection O(n²)?
 2. What is the difference between input space and auxiliary space?
 3. Why does BFS find shortest paths in unweighted graphs?
+
+
+## 14. Improved worked lab: BFS with parent pointers
+
+The earlier teaching version stores a complete path in every queue entry. That is easy to read, but repeatedly copying `path + [neighbor]` can add substantial work and memory on long paths. A production-oriented traversal stores only each discovered node's parent and reconstructs the path once.
+
+~~~python
+from collections import deque
+
+
+def shortest_path(graph, start, goal):
+    queue = deque([start])
+    parent = {start: None}
+
+    while queue:
+        node = queue.popleft()
+
+        if node == goal:
+            path = []
+            while node is not None:
+                path.append(node)
+                node = parent[node]
+            return list(reversed(path))
+
+        for neighbor in graph[node]:
+            if neighbor not in parent:
+                parent[neighbor] = node
+                queue.append(neighbor)
+
+    return None
+
+
+graph = {
+    "A": ["B", "C"],
+    "B": ["D"],
+    "C": ["D", "E"],
+    "D": ["F"],
+    "E": ["F"],
+    "F": [],
+}
+assert shortest_path(graph, "A", "F") == ["A", "B", "D", "F"]
+~~~
+
+**Why this works:** BFS explores vertices in nondecreasing distance from the start. The first time a vertex is discovered, the route used to discover it is a shortest route in an unweighted graph. The `parent` dictionary records that predecessor exactly once.
+
+**Execution snapshot**
+
+~~~text
+Start:
+queue  = [A]
+parent = {A: None}
+
+After exploring A:
+queue  = [B, C]
+parent = {A: None, B: A, C: A}
+
+After exploring B:
+queue  = [C, D]
+parent = {A: None, B: A, C: A, D: B}
+
+When F is discovered:
+parent[F] = D
+~~~
+
+Reconstruction follows `F -> D -> B -> A`, then reverses the list.
+
+**Complexity:** traversal is O(V + E) time and O(V) auxiliary space for the queue and parent map, assuming an adjacency-list graph. Reconstructing the final path costs O(L), where L is the path length and L <= V. Total remains O(V + E).
+
+**Assumptions:** every node used as a key is hashable, and `graph` contains an adjacency list for each expanded node. Extend the function to handle missing start/goal nodes explicitly, and test start == goal, unreachable goals, cycles, and multiple shortest paths.
