@@ -1,4 +1,18 @@
-from typing import Generic, Protocol
+from collections.abc import Callable
+from functools import wraps
+from typing import (
+    Any,
+    Generic,
+    Literal,
+    NewType,
+    NotRequired,
+    ParamSpec,
+    Protocol,
+    TypedDict,
+    TypeGuard,
+    TypeVar,
+    overload,
+)
 
 
 class HasPrice(Protocol):
@@ -15,22 +29,6 @@ class Product:
 
 
 assert total_price([Product(2.5), Product(3.0)]) == 5.5
-
-
-from collections.abc import Callable
-from typing import (
-    Any,
-    Literal,
-    NewType,
-    NotRequired,
-    ParamSpec,
-    Protocol,
-    TypedDict,
-    TypeGuard,
-    TypeVar,
-    overload,
-)
-from functools import wraps
 
 
 # Any allows unchecked operations; object requires explicit narrowing.
