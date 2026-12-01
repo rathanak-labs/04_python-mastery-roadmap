@@ -107,7 +107,7 @@ Use a chart when it reveals a pattern or supports a decision. Use a table when e
 - [Seaborn tutorial](https://seaborn.pydata.org/tutorial.html)
 - [Data visualization checklist](https://www.data-to-viz.com/)
 
-## 13. Line-by-line worked lab: build and save a chart
+## 12. Line-by-line worked lab: build and save a chart
 
 ~~~python
 import matplotlib.pyplot as plt
@@ -147,7 +147,7 @@ A line chart is appropriate because the categories are ordered months. For unrel
 2. Why do bar charts generally start at zero?
 3. How can a chart hide uncertainty or sample-size differences?
 
-## 14. Production-oriented worked lab: create a reusable chart safely
+## 13. Production-oriented worked lab: create a reusable chart safely
 
 A plotting function should make its assumptions visible, return a figure for callers that need further customization, and avoid leaking open figures in batch jobs.
 
