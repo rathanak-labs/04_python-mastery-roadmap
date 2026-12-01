@@ -1,112 +1,165 @@
-# Chapter 03: Functions
+# Chapter 03 — Functions
+
+**Level:** Beginner to intermediate · **Prerequisites:** Chapters 01–02 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Explain why functions are objects; distinguish parameters and arguments; design readable call signatures; reason about local scope and closures; avoid mutable-default bugs; and test functions independently.
 
-## 1. Definition and mental model
-Functions package behavior behind a callable interface; parameters, returns, scope, closures, recursion, and annotations shape that interface. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Definition and purpose
+A function is a callable unit of behavior with a defined interface. It enables reuse, abstraction, decomposition, and independent testing. A good function has one coherent purpose, explicit inputs, and an intentional result or side effect.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Functions provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+## 2. Define and call a function
 
-## 3. Python internals
-A def statement creates a function object. Calling it creates a frame with local bindings. Python resolves lexical names with LEGB lookup.
+~~~python
+def calculate_discount(price: float, rate: float = 0.10) -> float:
+    """Return the price after applying a discount rate."""
+    if price < 0 or not 0 <= rate <= 1:
+        raise ValueError("price and rate are outside the valid range")
+    return price * (1 - rate)
 
-Call frames hold local references. Closures retain free variables in closure cells after an outer function returns. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+final_price = calculate_discount(100.0, rate=0.20)
+print(final_price)  # 80.0
+~~~
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+Line-by-line:
+1. def begins a function definition. Executing it creates a function object and binds calculate_discount to it.
+2. price and rate are parameters: names that receive argument values when called.
+3. The annotations describe expected types; Python does not enforce them automatically.
+4. rate=0.10 is a default expression evaluated once when the def statement executes.
+5. The docstring is available through the function's __doc__ attribute.
+6. The if statement checks preconditions.
+7. raise ValueError signals invalid input instead of returning a misleading value.
+8. return sends a result to the caller and ends this invocation.
+9. The call uses a keyword argument, making the meaning of 0.20 explicit.
 
-```python
-def calculate_total(prices: list[float], *, tax_rate: float = 0.0) -> float:
-    subtotal = sum(prices)
-    return subtotal * (1 + tax_rate)
+## 3. Parameter kinds and API design
+Python supports positional-only parameters (before /), positional-or-keyword parameters, keyword-only parameters (after *), arbitrary positional arguments (*args), and arbitrary keyword arguments (**kwargs).
 
-print(calculate_total([10.0, 5.0], tax_rate=0.1))
-```
+~~~python
+def connect(host, port=5432, /, *, timeout=5.0, ssl=True):
+    return {
+        "host": host,
+        "port": port,
+        "timeout": timeout,
+        "ssl": ssl,
+    }
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+settings = connect("db.example", 5432, timeout=2.0)
+~~~
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+Positional-only parameters can preserve freedom to rename internal parameter names. Keyword-only parameters make optional configuration self-documenting. Use these features when they clarify a public API, not merely because they exist.
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+## 4. The mutable default argument trap
+Default expressions are evaluated once when the function is defined. A mutable default is therefore shared across calls:
 
-## 7. Common mistakes and debugging
-Mutable defaults; missing return; shadowing built-ins; unexpected global state; confusing argument binding with copying.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+~~~python
+def add_tag(tag, tags=[]):  # BUG: one list is reused
+    tags.append(tag)
+    return tags
+~~~
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+Use None as a sentinel:
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+~~~python
+def add_tag(tag, tags=None):
+    if tags is None:
+        tags = []
+    tags.append(tag)
+    return tags
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+print(add_tag("python"))   # ['python']
+print(add_tag("backend"))  # ['backend']
+~~~
 
-## 11. Real-world applications
-Reusable business rules, transformations, callbacks, and dependency injection.
+The new list is created for each call that omits tags. If a caller supplies a list, this implementation mutates that list; decide whether that is part of the contract. If not, copy or return a new list.
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+## 5. Scope, namespaces, and LEGB
+Name lookup in a function follows:
+- **Local:** current function's local namespace.
+- **Enclosing:** enclosing function scopes.
+- **Global:** module namespace.
+- **Built-in:** built-in namespace.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+~~~python
+def make_tax_calculator():
+    local_rate = 0.10
+    def calculate(amount):
+        return amount * (1 + local_rate)
+    return calculate
 
-## 14. Flashcards
-- **Core idea:** Functions — Functions package behavior behind a callable interface; parameters.
-- **Runtime:** A def statement creates a function object.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+tax = make_tax_calculator()
+print(tax(100))  # 110.0
+~~~
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+The inner function closes over local_rate. A closure retains access to the enclosing binding after the outer function returns. nonlocal allows rebinding an enclosing function variable; global declares assignment to the module namespace. Avoid global mutable state in normal application design.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## 6. Internal execution and memory
+A function object refers to its code object, globals, defaults, annotations, and other metadata. Calling it creates an execution frame with local bindings and state. Returning unwinds that frame. Objects referenced by a closure can remain alive after the outer call finishes.
+
+~~~text
+outer function frame
+  local_rate
+      |
+  closure cell
+      |
+  inner function object
+      |
+  retained after outer function returns
+~~~
+
+Recursion creates nested calls/frames. Python does not generally perform tail-call elimination, so deep recursion can hit the recursion limit. Prefer iteration or an explicit stack for deep traversals.
+
+## 7. Functions are first-class objects
+Functions can be assigned to variables, stored in containers, passed as arguments, and returned:
+
+~~~python
+def apply_twice(operation, value):
+    return operation(operation(value))
+
+def increment(number):
+    return number + 1
+
+assert apply_twice(increment, 3) == 5
+~~~
+
+This supports callbacks, decorators, event handlers, strategy objects, and dependency injection.
+
+## 8. Common mistakes
+- Forgetting return: the function returns None.
+- Mutating caller-owned data without documenting it.
+- Using mutable defaults.
+- Shadowing built-ins such as list, str, or sum.
+- Combining parsing, business logic, persistence, and printing in one function.
+- Assuming annotations validate runtime values.
+
+## 9. Best practices and complexity
+Use descriptive verb-based names, short docstrings for public behavior, and useful type hints. Prefer keyword arguments for optional settings. Keep I/O at the edges and core calculations deterministic where possible. Complexity depends on the body: one pass over n items is O(n); building n outputs takes O(n) extra space.
+
+Use a function when behavior deserves a name, reuse, or independent test. Avoid functions so tiny or numerous that they obscure the actual flow. Consider a configuration object when many parameters form one cohesive concept.
+
+## 10. Language comparison
+- **C:** function pointers allow callbacks, but Python functions are ordinary objects.
+- **Java:** lambdas and functional interfaces support callbacks; Python has direct callable objects and closures.
+- **JavaScript:** both have closures and first-class functions, but scope/hoisting details differ.
+- **PHP:** both support closures and callable values; parameter-kind syntax differs.
+
+## 11. Practice lab
+1. Write a pure function that calculates sales tax.
+2. Add validation and test negative, zero, and boundary rates.
+3. Write a function with positional-only and keyword-only parameters.
+4. Reproduce and fix the mutable-default bug.
+5. Build a closure that creates independent counters.
+
+**Challenge:** create a pricing module with separate subtotal, discount, tax, and final-total functions. Add annotations, docstrings, tests, and a note about mutation.
+
+## Interview check
+- Parameter versus argument?
+- When are defaults evaluated?
+- Explain LEGB and closure cells.
+- What happens without return?
+- What does first-class function mean?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [Defining functions](https://docs.python.org/3/tutorial/controlflow.html#defining-functions)
+- [Function parameters](https://docs.python.org/3/tutorial/controlflow.html#more-on-defining-functions)
+- [Execution model](https://docs.python.org/3/reference/executionmodel.html)

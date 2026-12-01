@@ -1,115 +1,159 @@
-# Chapter 02: Control Flow
+# Chapter 02 — Control Flow
+
+**Level:** Beginner to intermediate · **Prerequisites:** Chapter 01 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Choose branching, iteration, and pattern matching appropriately; explain truth testing and short-circuiting; trace loop state; avoid off-by-one errors; and estimate loop complexity.
 
-## 1. Definition and mental model
-Boolean expressions, conditions, loops, iteration, loop control, comprehensions, pattern matching. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why control flow exists
+A program must decide which action applies, repeat work for collections, and stop when a condition is met. Control flow determines which statement executes next:
+- **Sequence:** execute statements in order.
+- **Selection:** choose a branch with if or match.
+- **Iteration:** repeat with for or while.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Control Flow provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+## 2. Conditions and truth testing
+An if statement evaluates an expression and asks Python whether its result is truthy. Truth testing calls __bool__ when defined; otherwise it may use __len__. Zero length is false. An object with neither is true by default.
 
-## 3. Python internals
-Conditions use truth testing. A for-loop requests an iterator and repeatedly calls `next()` until `StopIteration`.
+~~~python
+cart = []
+if cart:
+    print("Ready to checkout")
+else:
+    print("Cart is empty")
+~~~
 
-The iterator retains traversal state; the loop target is rebound to each current item. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+This is clearer than comparing len(cart) to zero when you only need to know whether the collection contains anything.
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+### Short-circuit evaluation
+and stops when its left operand is falsey; or stops when its left operand is truthy. This can safely guard an attribute access:
 
-```python
-scores = [42, 87, 63, 91]
-passed = []
-for score in scores:
-    if score < 0:
-        continue
-    if score >= 70:
-        passed.append(score)
-print(passed)  # [87, 91]
-```
+~~~python
+user = None
+if user is not None and user.is_active:
+    print("Welcome")
+~~~
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+The second expression is skipped when user is None. Reversing the order could raise AttributeError.
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+## 3. for-loops use the iterator protocol
+A Python for-loop asks an iterable for an iterator, repeatedly requests the next value, binds it to the loop target, and stops when the iterator raises StopIteration.
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+~~~python
+prices = [12.5, 8.0, 4.5]
+total = 0.0
+for price in prices:
+    total += price
+print(total)  # 25.0
+~~~
 
-## 7. Common mistakes and debugging
-Off-by-one ranges, infinite loops, accidental mutation during iteration, confusing break and continue.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+Execution trace:
+1. prices refers to a list.
+2. total is bound to 0.0.
+3. for obtains an iterator from prices.
+4. Each next value is bound to price.
+5. += computes a new sum and rebinds total.
+6. Iteration ends when the iterator is exhausted.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+A dictionary loop yields keys by default. Use mapping.items() for key/value pairs. Use enumerate(items, start=1) when an index is useful and zip(a, b) for parallel iteration.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+## 4. range, while, break, continue, and loop else
+range(start, stop, step) represents an integer progression; stop is excluded. A while loop repeats while its condition remains true:
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+~~~python
+attempts = 0
+while attempts < 3:
+    attempts += 1
+    print(f"Attempt {attempts}")
+~~~
 
-## 11. Real-world applications
-Validation, retries, state machines, filtering, and batch processing.
+- break exits the nearest enclosing loop.
+- continue skips the remainder of the current iteration.
+- A loop's else clause runs when iteration finishes normally, not when break terminates it.
+
+~~~python
+numbers = [4, 8, 15, 16]
+target = 7
+for number in numbers:
+    if number == target:
+        print("Found")
+        break
+else:
+    print("Not found")
+~~~
+
+The else is attached to the for statement, not to an if statement.
+
+## 5. Structural pattern matching
+Python 3.10 introduced match/case. It is useful when the structure of a value determines behavior:
+
+~~~python
+def describe_command(command):
+    match command:
+        case ("move", x, y):
+            return f"Move to {x}, {y}"
+        case ("quit",):
+            return "Exit"
+        case _:
+            return "Unknown command"
+~~~
+
+Patterns can destructure sequences, mappings, and class instances. Patterns can bind names and test structure, so match is richer than a traditional switch. Use it when structured alternatives become clearer than nested conditions; not as a replacement for every if statement.
+
+## 6. Memory and execution
+~~~text
+iterable --iter()--> iterator state
+                          |
+                        next()
+                          |
+                    loop target name
+                          |
+                       loop body
+                          |
+              next() / StopIteration
+~~~
+
+A list iterator normally retains a reference to its list and a current position; it does not copy the entire list. Mutating a collection while iterating can therefore produce surprising results. Prefer iterating over a copy or constructing a new filtered collection.
+
+## 7. Complexity
+A single pass over n elements is O(n) time. Two nested passes over n elements are often O(n²), depending on loop bounds and early exits. A list comprehension creating n results uses O(n) additional space. A generator expression can produce values lazily with much smaller additional storage.
+
+## 8. Common bugs
+- Off-by-one: range(1, 5) produces 1, 2, 3, 4.
+- Infinite while loop: the state that should end the loop never changes.
+- Unsafe operand order in short-circuit expressions.
+- Mutating a list while iterating.
+- Confusing break and continue.
+- Assuming loop else means the same thing as if/else.
+
+## 9. Best practices
+Use for item in items when no index is needed. Use continue to reduce nesting only when it improves clarity. Keep loop bodies focused. Make while termination conditions obvious. Test first and last iterations. Extract complex loop bodies into well-named functions.
+
+## 10. When to use / when not to use
+Use for for iterables and known traversal; while for condition-driven repetition; match for structured alternatives. Do not manually index a list with while when a for loop is clearer. Do not use match to avoid a simple boolean condition.
+
+## 11. Language comparison
+- **C:** often loops over indices or pointers; Python for follows the iterator protocol.
+- **Java:** enhanced for also abstracts iteration, but Python's protocol is dynamically dispatched.
+- **JavaScript:** for...of iterates values; for...in iterates enumerable keys. Python for over dict yields keys.
+- **PHP:** foreach is a close analogue; Python also supports arbitrary user-defined iterables.
 
 ## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+1. Implement FizzBuzz for 1 through 100.
+2. Find the first duplicate and compare a set-based solution with a nested-loop solution.
+3. Implement a retry loop with a maximum of three attempts.
+4. Rewrite the loop-else search without loop-else and compare readability.
+5. Parse tuple commands with match/case.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** build a menu-driven CLI that validates commands, retries invalid input at most three times, and exits cleanly. Test empty, malformed, and quit inputs.
 
-## 14. Flashcards
-- **Core idea:** Control Flow — Boolean expressions.
-- **Runtime:** Conditions use truth testing.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- How does for use the iterator protocol?
+- What is the difference between break and continue?
+- When does loop else run?
+- Why does short-circuit evaluation matter?
+- Compare list comprehensions and generator expressions.
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [Python tutorial: control flow](https://docs.python.org/3/tutorial/controlflow.html)
+- [Compound statements reference](https://docs.python.org/3/reference/compound_stmts.html)
+- [Iterator types](https://docs.python.org/3/library/stdtypes.html#iterator-types)
