@@ -1,9 +1,5 @@
 # Coding Challenges
 
-Progress from input/output to data structures, APIs, concurrency, and production failure handling. Every challenge should include:
-- Problem statement and examples.
-- Constraints and edge cases.
-- Expected function/API contract.
-- Tests, including boundary and invalid input.
-- Time and space complexity where appropriate.
-- Optional extension and evaluation criteria.
+For each submission include problem statement and assumptions; baseline and improved approach; correctness argument; time and auxiliary-space complexity; tests for empty, minimal, duplicate, maximal, and invalid inputs as relevant; reflection on readability and alternatives.
+
+Use the progressive [exercise sets](../../exercises/README.md).
