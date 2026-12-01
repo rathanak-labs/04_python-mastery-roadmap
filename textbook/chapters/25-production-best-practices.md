@@ -481,3 +481,179 @@ Prepare a small Python API for staging. Include validated configuration, secret 
 
 Production engineering is the discipline of making software safe to operate and change. Reliable systems validate configuration, protect secrets, bound external work, expose useful telemetry, deploy immutable artifacts, evolve schemas compatibly, and rehearse recovery. A checklist helps, but tested operational procedures and measured recovery are the evidence that a service is ready.
 
+
+
+## 27. Application startup as a controlled lifecycle
+
+Startup is a sequence, not a single line that starts a server. A robust application typically:
+1. loads and validates configuration;
+2. initializes logging and telemetry;
+3. constructs clients and connection pools;
+4. verifies required local resources;
+5. applies or checks deployment-compatible schema state;
+6. registers routes and workers;
+7. marks the instance ready only after required initialization succeeds.
+
+Keep startup side effects in an explicit entry point or application factory. Importing a module should not unexpectedly open sockets, connect to production databases, or start background threads. This keeps tests and administrative commands safe to import.
+
+Fail fast for invalid configuration, but distinguish required dependencies from optional integrations. A reporting exporter being unavailable may not need to prevent an API from serving core traffic. Make that policy explicit.
+
+## 28. Application factories and dependency construction
+
+An application factory creates an application instance from validated settings and dependencies. This supports tests with fake adapters and deployments with real adapters.
+
+~~~python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class AppDependencies:
+    inventory_repository: object
+    event_publisher: object
+
+
+def create_app(settings, dependencies: AppDependencies):
+    # Framework-specific route registration belongs here.
+    # The application receives already-constructed dependencies.
+    return {
+        "environment": settings.environment,
+        "dependencies": dependencies,
+    }
+~~~
+
+This is a conceptual example, not a framework API. In Flask, FastAPI, or Django, use the framework's supported application-factory and lifespan patterns. Avoid global mutable clients that are created during import and make test isolation difficult.
+
+## 29. Request context and correlation identifiers
+
+A request ID helps connect logs and traces for one operation. Generate or validate it at the trusted ingress boundary, then propagate it to downstream calls and background messages. Do not blindly trust arbitrary client-supplied values: enforce a maximum length and allowed character set, or generate a fresh identifier.
+
+A request ID is diagnostic metadata, not an authorization credential. Never use it as proof of identity or permission. When a request queues work, include the correlation ID in the message metadata so worker logs can be connected to the originating request.
+
+Use context-local mechanisms such as `contextvars` when context must follow asynchronous task execution. Avoid a module-global variable for the current request; concurrent requests would overwrite one another.
+
+## 30. Operational metrics and service-level objectives
+
+An operational objective should describe user-visible behavior, not only infrastructure health. Common service-level indicators (SLIs) include:
+- request success ratio;
+- latency distribution;
+- freshness or completion time for asynchronous jobs;
+- availability of a critical workflow;
+- data correctness or reconciliation lag.
+
+A service-level objective (SLO) sets a target over a defined window. An error budget is the allowed amount of unreliability implied by that target. Choose thresholds from customer needs and observed behavior; do not copy arbitrary industry numbers.
+
+Track saturation as well as demand: CPU, memory, connection pool usage, queue depth, worker utilization, and database capacity. A service can have a low error rate now while its queue grows toward a future outage.
+
+## 31. Alert design and incident response
+
+An alert should identify actionable user impact or an imminent failure, have an owner, and point to a runbook. Avoid paging on every transient low-level event. Prefer symptoms such as elevated error ratio or sustained queue age over isolated causes that may be harmless.
+
+During an incident:
+1. establish an incident lead and communication channel;
+2. assess customer impact and scope;
+3. preserve evidence and identify recent changes;
+4. mitigate safely, prioritizing restoration over speculative root-cause fixes;
+5. verify recovery using user-visible indicators;
+6. communicate status and follow-up actions;
+7. conduct a blameless review focused on system conditions and prevention.
+
+Do not run destructive repair commands from memory. Use reviewed runbooks, confirm environment/target, and preserve backups or snapshots before risky operations.
+
+## 32. Deployment strategies and rollback boundaries
+
+Common strategies include:
+- **Rolling deployment:** replace instances gradually; old and new versions overlap.
+- **Blue/green:** run two environments and switch traffic after validation.
+- **Canary:** send a small share of traffic to the new version and compare behavior.
+- **Feature flag:** deploy code while controlling activation separately.
+
+A rollback is not always a reversal of every change. Database migrations, external messages, and customer-visible side effects may be irreversible. Design backward-compatible schema changes, idempotent operations, and compensating actions. Keep a forward-fix plan when reverting the binary would be unsafe.
+
+Record the artifact digest, source commit, configuration version, and migration version for each deployment. The deployed artifact should be the one tested by CI, not rebuilt differently after approval.
+
+## 33. Resource lifecycle and graceful termination
+
+Every resource needs an owner and a shutdown policy:
+- close database and HTTP clients;
+- stop accepting new queue messages;
+- finish, cancel, or safely requeue in-flight work;
+- flush telemetry within a deadline;
+- release temporary files and locks;
+- avoid starting new work after shutdown begins.
+
+A context manager is a natural owner for short-lived resources. Long-lived application clients should be created at startup and closed during the framework's lifespan/shutdown hook.
+
+Do not rely on interpreter exit or garbage collection to flush critical writes. A forced process kill may prevent cleanup entirely, so durable state must be committed before acknowledging work.
+
+## 34. Reliability patterns and their limits
+
+- **Timeout:** bounds how long a caller waits; it does not cancel every remote side effect.
+- **Retry:** repeats a failed attempt; safe only when operation semantics permit repetition.
+- **Circuit breaker:** temporarily stops calls to a failing dependency; it needs carefully chosen thresholds and recovery behavior.
+- **Bulkhead:** isolates resource pools so one workload cannot consume every connection or worker.
+- **Rate limit:** bounds demand and protects capacity.
+- **Idempotency key:** lets repeated requests map to one logical operation.
+- **Dead-letter queue:** stores messages that exhausted automated processing for investigation.
+
+These patterns add state and operational complexity. Introduce them for a demonstrated failure mode, define metrics and recovery behavior, and test both normal and degraded paths.
+
+## 35. Production readiness evidence
+
+A readiness review should ask for evidence, not just declarations:
+- CI run and immutable artifact identity;
+- dependency and vulnerability review;
+- tested configuration validation;
+- load/soak test results against representative workloads;
+- migration duration and compatibility evidence;
+- backup restoration record;
+- health/readiness and shutdown tests;
+- alert ownership and runbook;
+- rollback/forward-fix plan;
+- security review and access audit.
+
+A green unit-test suite is necessary but does not establish load capacity, safe deployment, recoverability, or security. Keep an explicit list of known limitations and accepted risks.
+
+## 36. Final capstone, interview prompts, flashcards, and quiz
+
+**Capstone: productionize a Python service**
+
+Take the inventory service from Chapter 24 and prepare it for a staging deployment. Deliver:
+1. validated typed configuration and secret delivery design;
+2. application factory and dependency construction;
+3. structured logs with correlation IDs and secret redaction;
+4. metrics for request rate, errors, latency, queue age, and saturation;
+5. bounded HTTP/database timeouts and resource limits;
+6. CI that tests and builds one immutable artifact;
+7. migration plan compatible with overlapping application versions;
+8. readiness, liveness, and graceful shutdown behavior;
+9. backup/restore evidence with defined RPO and RTO;
+10. deployment, rollback, and incident runbooks.
+
+Demonstrate one dependency outage, one invalid configuration, and one deployment rollback or forward-fix scenario. Explain what the telemetry shows and what it cannot prove.
+
+**Interview prompts**
+- What evidence makes a service production-ready?
+- Why should startup side effects not happen at module import time?
+- How do request IDs differ from authentication tokens?
+- What is the difference between an SLI, SLO, and error budget?
+- Why can a rollback be unsafe after a database migration?
+- How do bulkheads differ from rate limits?
+- Why is a graceful shutdown not a substitute for durable processing?
+
+**Flashcards**
+- Q: What is an application factory? A: A function that assembles an application and its dependencies for a specific environment.
+- Q: What is an SLI? A: A quantitative indicator of user-visible service behavior.
+- Q: What is an error budget? A: The unreliability allowed by an SLO over its measurement window.
+- Q: What is a canary deployment? A: A rollout that initially exposes a small traffic share to the new version.
+- Q: Why is a request ID not an authorization token? A: It correlates diagnostics but does not establish identity or permission.
+
+**Mini quiz**
+1. Why should a process become ready only after required initialization?
+2. Why should correlation IDs be validated at ingress?
+3. Why can a binary rollback fail to reverse a database change?
+4. What evidence demonstrates that backups can be restored?
+5. Why should a circuit breaker have a recovery policy?
+
+## Chapter 25 final summary
+
+Production readiness is demonstrated by repeatable builds, validated configuration, protected secrets, bounded dependencies, useful observability, safe deployment, tested recovery, and clear operational ownership. Design the lifecycle from startup through shutdown, and rehearse failure paths before customers encounter them. Production engineering is continuous: monitor real behavior, review incidents, update dependencies, and improve the system based on evidence.
