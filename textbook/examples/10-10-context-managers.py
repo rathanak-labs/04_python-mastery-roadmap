@@ -70,7 +70,7 @@ class OrderedScope:
         order.append(f"enter:{self.label}")
         return self
 
-    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+    def __exit__(self, exc_type, exc_value, traceback) -> Literal[False]:
         order.append(f"exit:{self.label}")
         return False
 
@@ -125,7 +125,7 @@ class StackScope:
         stack_events.append(f"enter:{self.label}")
         return self.label
 
-    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+    def __exit__(self, exc_type, exc_value, traceback) -> Literal[False]:
         stack_events.append(f"exit:{self.label}")
         return False
 
