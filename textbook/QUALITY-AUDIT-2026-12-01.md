@@ -156,3 +156,23 @@ One readability improvement was made in Chapter 02: the worked loop used match a
 ### Scope limitation
 
 This pass is a focused manual review of the first five chapters, not an exhaustive proof of every possible edge case. The automated Markdown Python-block test parses instructional code fences but deliberately does not execute all snippets, many of which are fragments or require setup. Later chapters remain to be reviewed at the same depth.
+
+## Fifth pass: deep technical review of Chapters 06–10
+
+### Review scope
+
+Manually reviewed Chapters 06–10 for file and resource semantics, exception propagation, iterator/generator state, decorator application and wrapping behavior, context-manager protocol details, code-to-explanation consistency, and complexity/memory claims.
+
+### Findings
+
+No confirmed correctness defect requiring a source edit was found in this group. The following details were checked:
+
+- Chapter 06: text versus binary I/O, pathlib current-working-directory behavior, stream iteration and memory bounds, context-manager cleanup, JSON/CSV parsing cautions, and the distinction between atomic replacement and crash durability.
+- Chapter 07: try/except/else/finally control flow, exception chaining with from, BaseException versus Exception, propagation/unwinding, and error-boundary guidance.
+- Chapter 08: iterable/iterator distinction, StopIteration, generator suspension and resumption, send() startup requirements, and resource cleanup for suspended generators.
+- Chapter 09: decorator evaluation/application order, wrapper return-value preservation, functools.wraps behavior, closure retention, and the need for async-aware wrappers and ParamSpec for typed APIs.
+- Chapter 10: __enter__/__exit__ sequencing, the fact that __exit__ is not called when __enter__ fails, exception suppression semantics, generator-based context managers, and transaction-library contract caveats.
+
+### Scope limitation
+
+This remains a focused manual review rather than exhaustive execution of every Markdown snippet or every third-party-library combination. The Markdown syntax CI parses Python fences without executing them. Chapters 11–25 remain for the same depth of review.
