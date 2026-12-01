@@ -3,7 +3,6 @@
 import ast
 import re
 import unittest
-from collections.abc import Iterator
 from pathlib import Path
 
 
@@ -12,7 +11,7 @@ CHAPTERS = ROOT / "textbook" / "chapters"
 OPENING_FENCE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 
 
-def python_code_blocks(path: Path) -> Iterator[tuple[int, str]]:
+def python_code_blocks(path: Path):
     """Yield (starting line, source) for fenced blocks labeled Python."""
     active_fence: str | None = None
     active_language = ""
