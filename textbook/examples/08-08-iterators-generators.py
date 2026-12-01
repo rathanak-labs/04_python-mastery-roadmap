@@ -1,3 +1,5 @@
+from itertools import chain, islice, takewhile
+
 def running_totals(values):
     total = 0
     for value in values:
@@ -99,7 +101,6 @@ assert cleanup_events == ["released"]
 
 
 # itertools provides bounded, lazy composition helpers.
-from itertools import chain, islice, takewhile
 
 chained = chain([1, 2], (3, 4))
 assert list(islice(chained, 3)) == [1, 2, 3]
