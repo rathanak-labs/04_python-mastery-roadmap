@@ -184,3 +184,19 @@ def shortest_unweighted_path(graph, start, goal):
 10. Return None if no route exists.
 
 For an adjacency-list graph, traversal is O(V + E). This teaching version copies path lists and can use more than O(V) auxiliary memory; a production version stores parent pointers and reconstructs the path once.
+## Study checkpoint
+
+**Key takeaways**
+- Choose a data structure by the operations the workload performs.
+- Big-O describes growth under stated assumptions.
+- Include auxiliary space and preconditions in complexity analysis.
+
+**Flashcards**
+- Q: Why use deque for FIFO? A: Efficient operations at both ends.
+- Q: Binary search complexity and precondition? A: O(log n) on sorted data.
+- Q: BFS complexity on adjacency lists? A: O(V + E).
+
+**Mini quiz**
+1. Why can list membership make duplicate detection O(n²)?
+2. What is the difference between input space and auxiliary space?
+3. Why does BFS find shortest paths in unweighted graphs?

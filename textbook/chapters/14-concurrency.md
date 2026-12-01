@@ -167,3 +167,19 @@ print(asyncio.run(main()))
 9. asyncio.run creates/runs/closes the top-level event loop.
 
 The example overlaps waits; it does not execute CPU-bound Python code in parallel.
+## Study checkpoint
+
+**Key takeaways**
+- Concurrency overlaps tasks; parallelism executes simultaneously.
+- Threads share memory, processes isolate address spaces, asyncio cooperatively schedules coroutines.
+- Cancellation, backpressure, and synchronization are correctness concerns.
+
+**Flashcards**
+- Q: When is asyncio a good fit? A: Many concurrent I/O tasks with async-compatible libraries.
+- Q: What is a race condition? A: Outcome depends on timing/interleaving of concurrent operations.
+- Q: Why propagate CancelledError? A: Structured task cleanup and shutdown depend on cancellation semantics.
+
+**Mini quiz**
+1. Why might threads not speed up a CPU-bound Python loop?
+2. What does await do to the current coroutine?
+3. Why is unbounded task creation dangerous?

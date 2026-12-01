@@ -147,3 +147,19 @@ def test_bad_integer():
 7. If int("three") did not raise ValueError, the test would fail.
 
 Tests should target your application function, not merely Python's built-in int; this compact example isolates the testing mechanics.
+## Study checkpoint
+
+**Key takeaways**
+- Tests are executable evidence for specific behaviors, not a proof of correctness.
+- Arrange/Act/Assert keeps tests focused.
+- Isolation and deterministic setup prevent flaky, order-dependent suites.
+
+**Flashcards**
+- Q: What is a fixture? A: Reusable setup and cleanup for tests.
+- Q: Mock versus fake? A: A mock records interactions; a fake is a lightweight working implementation.
+- Q: What does coverage measure? A: Which code ran, not whether assertions were meaningful.
+
+**Mini quiz**
+1. Which test layer would verify SQL integration?
+2. Why is a sleep-based test flaky?
+3. How can excessive mocking create false confidence?

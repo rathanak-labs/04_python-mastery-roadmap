@@ -140,3 +140,19 @@ def notify(sender: Sender, message: str) -> None:
 5. The call is checked by a type checker against the protocol contract.
 
 A class need not inherit Sender to satisfy it structurally. Runtime hints do not prove that an arbitrary external object is safe; validate untrusted values at runtime.
+## Study checkpoint
+
+**Key takeaways**
+- Type hints communicate intended contracts to tools and readers.
+- Protocol enables structural typing without requiring inheritance.
+- External data still needs runtime validation.
+
+**Flashcards**
+- Q: Do annotations automatically validate calls? A: No, not by default.
+- Q: What does Protocol describe? A: A structural set of required operations.
+- Q: Why use TypeVar? A: To preserve a relationship between input and output types.
+
+**Mini quiz**
+1. When is Sequence preferable to list?
+2. What does Any do to static checking?
+3. Why is a Protocol not a JSON schema validator?

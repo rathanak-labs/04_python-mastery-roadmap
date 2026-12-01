@@ -144,3 +144,19 @@ def fetch_status(url):
 6. The function returns a status code and raw bytes; decoding and schema validation belong to the caller.
 
 A production client also needs an overall deadline, content-type checks, redirect/SSRF policy, response-size limits, retry classification, and safe logging.
+## Study checkpoint
+
+**Key takeaways**
+- Network boundaries are failure-prone and only partially observable.
+- Timeouts, response limits, TLS validation, and schema validation are baseline requirements.
+- Retries must be bounded and safe for the operation's idempotency semantics.
+
+**Flashcards**
+- Q: Does a timeout prove the server did nothing? A: No; the request may have completed remotely.
+- Q: What is TCP? A: A reliable ordered byte stream, not a message-framed protocol.
+- Q: What makes a retry safe? A: Idempotent semantics or a correctly enforced idempotency key, plus bounded policy.
+
+**Mini quiz**
+1. Why can recv return fewer bytes than requested?
+2. Why is disabling TLS verification unsafe?
+3. What is SSRF and why does user-controlled URL fetching need controls?
