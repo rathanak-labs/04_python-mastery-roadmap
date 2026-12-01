@@ -179,3 +179,50 @@ features and labels must be defined from a real dataset. For temporal or grouped
 1. Why is accuracy misleading for imbalanced classes?
 2. When should a time-based split replace random splitting?
 3. Why should the final test set not be used for repeated tuning?
+
+## 14. Production-oriented worked lab: evaluate a complete classification pipeline
+
+This example uses a dataset bundled with scikit-learn so the workflow is reproducible without downloading a file. The target is a teaching example, not a deployable medical decision system.
+
+~~~python
+from sklearn.datasets import load_breast_cancer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+dataset = load_breast_cancer(as_frame=True)
+features = dataset.data
+labels = dataset.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    features,
+    labels,
+    test_size=0.2,
+    random_state=42,
+    stratify=labels,
+)
+model = make_pipeline(
+    SimpleImputer(strategy="median"),
+    StandardScaler(),
+    LogisticRegression(max_iter=2_000),
+)
+model.fit(X_train, y_train)
+predictions = model.predict(X_test)
+
+print(confusion_matrix(y_test, predictions))
+print(classification_report(y_test, predictions, target_names=dataset.target_names))
+~~~
+
+Execution walkthrough:
+1. Load the feature table and target labels separately; this makes the prediction task explicit.
+2. Split before fitting any preprocessing. stratify keeps class proportions similar where feasible.
+3. The pipeline fits the median imputer and scaler on training rows only, then fits logistic regression.
+4. predict applies the already-fitted transformations and model to held-out rows.
+5. The confusion matrix exposes the types and counts of classification errors.
+6. The classification report summarizes precision, recall, and F1 per class; inspect the class order and label names when interpreting it.
+
+The test set is for final evaluation, not repeated model selection. In a real project, reserve validation or cross-validation data for model and threshold selection, choose metrics based on the harm of each error, and evaluate subgroup performance. This optional lab requires scikit-learn.
+
