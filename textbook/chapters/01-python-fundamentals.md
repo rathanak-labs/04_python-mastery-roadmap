@@ -1,113 +1,191 @@
-# Chapter 01: Python Fundamentals
+# Chapter 01 — Python Fundamentals
+
+**Level:** Beginner to intermediate · **Prerequisites:** none · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Explain values, types, identity, mutability, name binding, expressions, truth testing, and the simplified CPython execution path. Predict aliasing behavior and build a validated small script.
 
-## 1. Definition and mental model
-Names bind to objects; expressions produce values; built-in types define behavior. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. The mental model: names refer to objects
+Python is a high-level, dynamically typed, object-oriented language. A useful mental model is not “a variable is a box containing a value.” Instead:
+- **Objects** exist at runtime and have identity, type, and value.
+- **Names** are entries in namespaces that refer to objects.
+- **Types** determine which operations an object supports.
+- **Expressions** perform operations and produce values.
+- **Statements** organize those operations into a program.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Python Fundamentals provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+Assignment binds a name. It does not automatically copy an object. This explains why two names can observe a mutation to one shared list. The [data model](https://docs.python.org/3/reference/datamodel.html#objects-values-and-types) defines object identity, type, and value.
 
-## 3. Python internals
-CPython compiles source to code objects and evaluates bytecode in frames. Assignment binds a name; it does not copy an object. Reference counting manages most lifetimes and cyclic GC handles unreachable cycles.
+## 2. Built-in types and when to use them
 
-Names in namespaces point to objects. Multiple names may reference one mutable list; rebinding one name changes only that binding. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+| Type | Example | Mutable? | Typical use |
+|---|---|---:|---|
+| int | 42 | No | Whole-number quantities |
+| float | 3.14 | No | Approximate binary floating point |
+| bool | True | No | Conditions |
+| str | "hello" | No | Unicode text |
+| bytes | b"hi" | No | Binary data |
+| list | [1, 2] | Yes | Ordered mutable sequence |
+| tuple | (1, 2) | No | Fixed ordered grouping |
+| dict | {"id": 7} | Yes | Key/value mapping |
+| set | {1, 2} | Yes | Uniqueness and membership |
+| None | None | No | Absence of a value |
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+A name can be rebound to objects of different types. The object has a type; the variable name does not have a permanent declared type.
 
-```python
-items = [10, 20]
-alias = items
-alias.append(30)
-print(items)          # [10, 20, 30]
-print(items is alias) # True
-alias = [99]          # rebinding does not change items
-```
+~~~python
+value = 10
+print(type(value).__name__)  # int
+value = "ten"
+print(type(value).__name__)  # str
+~~~
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+The second assignment does not convert the integer. It binds the name to a string.
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+### Numeric precision
+Python float usually uses IEEE 754 binary floating point. Many decimal fractions cannot be represented exactly in base two:
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+~~~python
+print(0.1 + 0.2)  # 0.30000000000000004
+~~~
 
-## 7. Common mistakes and debugging
-Confusing `is` with `==`; assuming assignment copies; forgetting `input()` returns `str`; mutable default arguments.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+For financial decimal arithmetic, use decimal.Decimal with an explicit rounding policy. For exact counts, use int. For approximate numeric comparisons, consider math.isclose rather than exact equality.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+## 3. Worked example: aliasing, copying, and rebinding
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+~~~python
+scores = [70, 80]
+alias = scores
+snapshot = scores.copy()
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+alias.append(90)
+snapshot.append(100)
 
-## 11. Real-world applications
-CLI tools, data validation, configuration loading, and scripts.
+print(scores)              # [70, 80, 90]
+print(snapshot)            # [70, 80, 100]
+print(scores is alias)     # True
+print(scores is snapshot)  # False
+~~~
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+**Line-by-line walkthrough**
+1. scores = [70, 80] creates a list object and binds scores to it.
+2. alias = scores binds a second name to that same object. No copy occurs.
+3. snapshot = scores.copy() creates a new outer list containing references to the same elements.
+4. alias.append(90) mutates the shared list, so reading scores also shows 90.
+5. snapshot.append(100) mutates a different list.
+6. is checks object identity. It does not compare contents.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+~~~text
+scores ─────┐
+            ├────> list A [70, 80, 90]
+alias ──────┘
+snapshot ────────> list B [70, 80, 100]
+~~~
 
-## 14. Flashcards
-- **Core idea:** Python Fundamentals — Names bind to objects; expressions produce values; built-in types define behavior..
-- **Runtime:** CPython compiles source to code objects and evaluates bytecode in frames.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+A shallow copy duplicates only the outer container. If nested mutable objects exist, they remain shared. Use copy.deepcopy only when recursive copying is genuinely required; it can be expensive and is not suitable for every object.
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+## 4. Expressions and truth testing
+Arithmetic operators include +, -, *, /, //, %, and **. Comparisons include ==, !=, <, <=, >, and >=. Identity uses is; membership uses in. Empty collections, zero, False, and None are falsey. Most other objects are truthy unless their type defines otherwise.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+and and or short-circuit and return one of their operands, not necessarily a bool:
+
+~~~python
+username = ""
+display_name = username or "Guest"
+print(display_name)  # Guest
+~~~
+
+Use an explicit None identity check when testing the None sentinel: if value is None.
+
+## 5. Input and validation
+input() returns str. Convert explicitly and handle invalid input:
+
+~~~python
+raw_age = input("Age: ")
+try:
+    age = int(raw_age)
+except ValueError:
+    print("Please enter a whole number.")
+else:
+    if age < 0:
+        print("Age cannot be negative.")
+    else:
+        print(f"Next year: {age + 1}")
+~~~
+
+The conversion can fail, so it belongs in the try block. The else block runs only if no exception occurred. In larger programs, keep input/output separate from reusable validation and calculation functions.
+
+## 6. How CPython executes code
+The language specification defines Python's observable behavior. CPython is one implementation, not the language itself.
+
+~~~text
+source code
+    |
+ parser / compiler
+    |
+ code object (bytecode + metadata)
+    |
+ interpreter evaluation in frames
+    |
+ objects, values, exceptions
+~~~
+
+A function call creates an execution frame with local execution state. CPython primarily uses reference counting to reclaim objects when their reference count reaches zero; cyclic garbage collection supplements it for unreachable reference cycles. Do not write program logic that depends on the exact time an object is destroyed. Inspect bytecode with dis when learning, but bytecode is an implementation detail that can change.
+
+## 7. Common mistakes
+- Using is for value equality; use == for ordinary comparisons.
+- Assuming assignment copies mutable objects.
+- Assuming list.copy recursively copies nested values.
+- Forgetting input returns text.
+- Expecting exact float arithmetic.
+- Using mutable list/dict defaults in function definitions.
+- Believing type hints validate values at runtime.
+
+## 8. Best practices and performance
+Prefer descriptive names, small functions, explicit conversions, and immutable values when mutation is unnecessary. Use a set for repeated membership checks rather than scanning a long list. List membership is O(n); set membership is average O(1) under ordinary hashing assumptions. A list append is amortized O(1). These are growth models, not wall-clock guarantees.
+
+Use lists for ordered mutable sequences, tuples for fixed groupings, dicts for keyed lookup, and sets for uniqueness/membership. Do not introduce classes for a simple transformation. Do not use float for exact financial arithmetic.
+
+## 9. Language comparison
+- **C:** exposes pointers and manual memory concerns; Python names refer to managed objects.
+- **Java:** both have identity and garbage collection, but Python is dynamically typed and uses runtime protocols extensively.
+- **JavaScript:** both are dynamic, but equality, coercion, numeric, and object rules differ.
+- **PHP:** both are dynamic application languages; Python's collection and iteration protocols differ from PHP's array-centric model.
+
+## 10. Practice lab
+1. Predict the output above before running it.
+2. Shallow-copy a nested list, mutate an inner list, and explain why both views change.
+3. Write a function that converts text to a positive integer and handles invalid input.
+4. Compare list and set membership with timeit for a realistic repeated-query workload.
+
+**Challenge:** build a command-line unit converter. Validate inputs, separate conversion logic from prompts, test boundaries and invalid values, and explain your type choices.
+
+## Interview check
+- Distinguish identity, equality, and mutability.
+- Why does b = a not copy a list?
+- Explain shallow versus deep copy.
+- What does dynamic typing mean?
+- Why does CPython use cyclic GC in addition to reference counting?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
+- [Python tutorial: informal introduction](https://docs.python.org/3/tutorial/introduction.html)
+- [Data model: objects, values and types](https://docs.python.org/3/reference/datamodel.html#objects-values-and-types)
+- [Execution model](https://docs.python.org/3/reference/executionmodel.html)
+- [Garbage collector interface](https://docs.python.org/3/library/gc.html)
+- [PEP 8](https://peps.python.org/pep-0008/)
 
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+## Study checkpoint
+
+**Key takeaways**
+- Names bind to objects; assignment is not a copy operation.
+- Mutability, identity, and equality are different concepts.
+- CPython internals explain one implementation; the language reference defines portable behavior.
+
+**Flashcards**
+- Q: What does is compare? A: Object identity.
+- Q: Why can alias.append(x) affect another name? A: Both names may reference the same mutable list.
+- Q: What is a shallow copy? A: A new outer container whose nested references may still be shared.
+
+**Mini quiz**
+1. Explain why 0.1 + 0.2 may not equal 0.3 exactly.
+2. Draw the object-reference diagram for a list and its alias.
+3. When should Decimal be preferred to float?

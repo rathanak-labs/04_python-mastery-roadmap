@@ -1,113 +1,168 @@
-# Chapter 16: Databases
+# Chapter 16 — Databases
+
+**Level:** Intermediate to advanced · **Prerequisites:** Chapters 01–15 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Model relational data, write safe SQL, understand keys/indexes/transactions, use sqlite3, inspect query performance, and know where an ORM helps or hides important database behavior.
 
-## 1. Definition and mental model
-Relational modeling, SQL, constraints, indexes, transactions, isolation, query plans, pools, and migrations. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why databases exist
+In-memory Python objects disappear when a process exits and are not naturally coordinated across multiple application instances. A database provides durable storage, concurrent access control, constraints, transactions, and query capabilities.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Databases provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+A relational database stores data in tables with rows and columns. Tables represent entities/relationships; keys connect records. SQL describes what data is needed, while the database engine chooses an execution plan.
 
-## 3. Python internals
-Transactions group operations under ACID guarantees; indexes trade storage and write cost for faster reads.
+## 2. Model the data before writing queries
+For an inventory system:
+- products(id, sku, name)
+- stock(id, product_id, warehouse_id, quantity)
+- warehouses(id, name)
 
-Connections own session/transaction state; cursors execute statements; storage pages and indexes are managed by the DB engine. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+Use primary keys to identify rows, foreign keys to enforce relationships, UNIQUE constraints for identifiers such as SKU, and CHECK constraints for domain limits when supported. Normalize repeated facts so updates do not create inconsistent copies. Denormalization can be appropriate for measured read performance, but it creates synchronization responsibilities.
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+## 3. Parameterized SQL prevents injection
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+~~~python
+import sqlite3
 
-print(demonstrate("trace this call"))
-```
+with sqlite3.connect(":memory:") as connection:
+    connection.execute(
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
+    )
+    connection.execute(
+        "INSERT INTO users (name) VALUES (?)",
+        ("Ada",),
+    )
+    row = connection.execute(
+        "SELECT name FROM users WHERE id = ?",
+        (1,),
+    ).fetchone()
+    assert row == ("Ada",)
+~~~
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+The question mark is a parameter placeholder. The driver binds the value separately from the SQL structure. Never build SQL by interpolating untrusted values into the query string. Placeholders protect values, not table/column identifiers; dynamic identifiers require allow-lists or safe identifier composition provided by the database library.
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+## 4. Transactions and ACID
+A transaction groups operations into a unit with database guarantees:
+- **Atomicity:** all changes in the transaction commit, or none do.
+- **Consistency:** constraints and rules remain satisfied.
+- **Isolation:** concurrent transactions are controlled according to the isolation level.
+- **Durability:** committed changes survive failures according to the database's durability guarantees.
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+~~~python
+with sqlite3.connect("shop.db") as connection:
+    connection.execute(
+        "UPDATE stock SET quantity = quantity - ? WHERE product_id = ?",
+        (2, 7),
+    )
+    connection.execute(
+        "INSERT INTO stock_movements(product_id, delta) VALUES (?, ?)",
+        (7, -2),
+    )
+~~~
 
-## 7. Common mistakes and debugging
-SQL string formatting, missing indexes, N+1 queries, long transactions, assuming ORM replaces SQL knowledge.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+Read the connection context-manager contract for your Python/database version: context-manager exit handles transaction commit/rollback behavior, but does not necessarily close the connection object. Use explicit close or a dedicated connection-lifetime wrapper. Transaction APIs and defaults differ across database drivers and versions.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+A transaction should be short. Do not keep it open while waiting for a user or calling a slow remote API. Long transactions hold locks or snapshots and can reduce throughput.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+## 5. Isolation and concurrency
+Two transactions can read/write the same records. Isolation levels govern which anomalies are possible, such as dirty reads, non-repeatable reads, and phantom reads. The exact guarantees and supported levels differ among engines. A correct application may need constraints, row locks, optimistic version checks, or serializable transactions depending on the invariant.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+Do not assume “read then write” is atomic. If two requests both read quantity=1 and then decrement it, both may act on stale state. Enforce the invariant in one atomic statement or transaction and check affected row counts.
 
-## 11. Real-world applications
-Accounts, inventory, orders, audit trails, and analytics.
+## 6. Indexes and query plans
+An index is an additional data structure that helps locate rows without scanning every row. It improves some reads but costs storage and slows writes/updates. Index columns used in selective filters, joins, and ordering after inspecting query patterns. Use EXPLAIN or the database's query-plan tool to understand how a query is executed.
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+An index on (last_name, first_name) may help filters on last_name or both columns, but may not help a query filtering only by first_name. Composite index column order matters.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+## 7. Python database layers
+The DB-API 2.0 style separates connection, cursor, execute, fetch, commit, and rollback. sqlite3 is part of the standard library and useful for local applications, prototypes, and tests. PostgreSQL/MySQL drivers provide networked database access and engine-specific features.
 
-## 14. Flashcards
-- **Core idea:** Databases — Relational modeling.
-- **Runtime:** Transactions group operations under ACID guarantees; indexes trade storage and write cost for faster reads.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+An ORM maps tables/rows to Python objects and can reduce repetitive SQL. It does not eliminate SQL concepts: indexes, transactions, joins, query plans, constraints, and N+1 query problems still matter. Inspect generated SQL for important operations.
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+## 8. Common mistakes
+- String-formatting untrusted values into SQL.
+- Forgetting constraints and relying only on application validation.
+- Missing indexes on frequent filters/joins.
+- N+1 queries in ORM code.
+- Holding transactions open during network calls.
+- Assuming a successful read guarantees a later write can succeed.
+- Treating SQLite and a production server database as operationally identical.
+- Confusing connection lifetime with transaction lifetime.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## 9. Best practices and performance
+Use parameterized queries, constraints, explicit transactions, connection pooling for network databases, and migrations for schema evolution. Measure query plans and round trips. Batch writes where safe. Paginate large result sets. Keep transaction boundaries small and explicit. Do not optimize indexes blindly: each index has write and storage costs.
+
+## 10. Language comparison
+- **C:** database access uses client libraries and explicit resource handling; Python wraps DB-API patterns.
+- **Java:** JDBC and JPA/Hibernate correspond broadly to direct SQL and ORM layers.
+- **JavaScript:** Node database drivers and ORMs have similar boundary concerns; async APIs are common.
+- **PHP:** PDO and ORM tools provide similar parameterized query and mapping patterns.
+
+## 11. Practice lab
+1. Design products, stock, and movements tables with keys/constraints.
+2. Write parameterized insert, select, update, and delete statements.
+3. Use a transaction to decrement stock and record a movement.
+4. Simulate a failed operation and verify rollback.
+5. Add an index and compare query plans before/after.
+
+**Challenge:** build an inventory repository with migrations, constraints, parameterized SQL, short transactions, pagination, and integration tests. Include a concurrency-safe stock reservation operation and explain its invariant.
+
+## Interview check
+- Explain ACID.
+- Why parameterize SQL?
+- What is a composite index?
+- What is an N+1 query?
+- Why isn't read-then-write automatically safe?
+- Difference between transaction and connection lifetime?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
+- [sqlite3](https://docs.python.org/3/library/sqlite3.html)
+- [PostgreSQL tutorial: transactions](https://www.postgresql.org/docs/current/tutorial-transactions.html)
+- [Django transaction management](https://docs.djangoproject.com/en/5.2/topics/db/transactions/)
+- [DB-API 2.0, PEP 249](https://peps.python.org/pep-0249/)
 
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+## 13. Line-by-line worked lab: atomic stock reservation
+
+~~~python
+import sqlite3
+
+with sqlite3.connect(":memory:") as db:
+    db.execute("CREATE TABLE stock (sku TEXT PRIMARY KEY, quantity INTEGER CHECK(quantity >= 0))")
+    db.execute("INSERT INTO stock VALUES (?, ?)", ("A-1", 5))
+    cursor = db.execute(
+        "UPDATE stock SET quantity = quantity - ? WHERE sku = ? AND quantity >= ?",
+        (2, "A-1", 2),
+    )
+    if cursor.rowcount != 1:
+        raise ValueError("stock unavailable")
+    remaining = db.execute(
+        "SELECT quantity FROM stock WHERE sku = ?", ("A-1",)
+    ).fetchone()[0]
+    assert remaining == 3
+~~~
+
+1. Open an in-memory SQLite database for this isolated example.
+2. Create a table with a primary key and a CHECK constraint preventing negative stock.
+3. Insert a row using placeholders; values are bound separately from SQL syntax.
+4. Execute one conditional UPDATE: decrement only if enough stock remains.
+5. Inspect rowcount to verify exactly one row was updated.
+6. If no row matched, raise a domain failure; the connection context manager rolls back pending work when the exception escapes under its transaction contract.
+7. Query the resulting quantity with a parameterized SELECT.
+8. fetchone returns a row tuple; [0] selects its first column.
+
+For a concurrent production database, confirm the engine's isolation/locking semantics and enforce the invariant transactionally.
+## Study checkpoint
+
+**Key takeaways**
+- Constraints protect invariants at the data layer.
+- Parameterized queries separate SQL structure from values.
+- Transactions group related changes; keep them short and understand isolation.
+
+**Flashcards**
+- Q: What does ACID stand for? A: Atomicity, Consistency, Isolation, Durability.
+- Q: Why parameterize SQL? A: Prevent values from being interpreted as SQL syntax.
+- Q: What is an index trade-off? A: Faster reads for some queries, with storage and write costs.
+
+**Mini quiz**
+1. Why isn't read-then-write automatically concurrency-safe?
+2. What is an N+1 query?
+3. Why inspect a query plan before adding indexes?

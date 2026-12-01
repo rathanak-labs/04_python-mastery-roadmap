@@ -1,5 +1,5 @@
-from pathlib import Path
 import json
+from pathlib import Path
 
 path = Path("example-data.json")
 record = {"name": "Ada", "active": True}

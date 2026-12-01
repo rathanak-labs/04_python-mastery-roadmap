@@ -1,113 +1,162 @@
-# Chapter 15: Networking
+# Chapter 15 — Networking
+
+**Level:** Advanced · **Prerequisites:** Chapters 01–14 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Explain the client/server model, distinguish TCP and UDP, understand DNS/HTTP/TLS at an application level, use timeouts and bounded reads, design safe retries, and validate remote data.
 
-## 1. Definition and mental model
-Sockets, TCP/UDP, DNS, HTTP, TLS, timeouts, retries, serialization, and REST. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why networking is different
+A local function call usually returns quickly or raises an exception in the same process. A network request crosses machines and infrastructure you do not control. It can be delayed, dropped, duplicated at the application level, rejected, or interrupted after the remote side has already performed an action.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Networking provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+Network code must assume failure and partial knowledge. A timeout does not prove the server did not process the request; it only means the client did not receive a timely response.
 
-## 3. Python internals
-Networks can delay, lose, reorder, or reject data. HTTP defines request/response semantics over transport protocols.
+## 2. Client/server and transport basics
+A client initiates communication; a server listens for connections or datagrams. DNS resolves a hostname to network addresses. TCP provides a reliable ordered byte stream; it does not preserve application message boundaries. UDP sends datagrams without TCP's delivery/order guarantees.
 
-Socket objects wrap OS resources; blocking I/O blocks a thread, async I/O suspends a task; bytes cross the boundary. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+TLS protects communication confidentiality and integrity and authenticates the server when certificate validation is performed correctly. HTTPS is HTTP over TLS. Do not disable certificate verification to “fix” a connection problem.
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+## 3. HTTP request/response model
+An HTTP request has a method, target, headers, and optional body. A response has a status code, headers, and optional body. Methods communicate intent:
+- GET retrieves a representation and should be safe/idempotent.
+- POST commonly creates or triggers processing and is not automatically idempotent.
+- PUT generally replaces a target representation and is defined as idempotent.
+- DELETE is defined as idempotent in its intended effect, though responses can differ.
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+Status codes are meaningful contracts: 2xx indicates success, 3xx redirection, 4xx client-side issues, and 5xx server-side errors. Read the API's specific semantics rather than treating every non-200 response as identical.
 
-print(demonstrate("trace this call"))
-```
+## 4. A bounded HTTP request using the standard library
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+~~~python
+from urllib.request import Request, urlopen
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+def fetch_text(url: str, timeout: float = 5.0) -> str:
+    request = Request(
+        url,
+        headers={"User-Agent": "python-learning-example/1.0"},
+    )
+    with urlopen(request, timeout=timeout) as response:
+        if response.status != 200:
+            raise RuntimeError(f"unexpected status: {response.status}")
+        payload = response.read(100_000)
+    return payload.decode("utf-8")
+~~~
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+Line-by-line:
+1. Request builds a request with an explicit user-agent.
+2. urlopen performs the blocking request.
+3. timeout limits the time allowed for relevant blocking operations; it is not a complete end-to-end deadline across every stage of a complex workflow.
+4. with ensures the response resource is closed.
+5. status is checked before interpreting the body.
+6. read(100_000) limits bytes read in this example; production code should also enforce response-size and content-type policy.
+7. decode converts bytes to text using the expected encoding. Invalid UTF-8 raises UnicodeDecodeError.
 
-## 7. Common mistakes and debugging
-No timeouts, retrying non-idempotent requests, trusting payloads, disabling TLS verification.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+This example is synchronous. In async applications use an async HTTP client instead of calling blocking urlopen directly inside the event loop.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+## 5. Socket model and message framing
+TCP is a stream. One recv call may return fewer bytes than the sender wrote. Applications need a framing rule: fixed-size messages, a length prefix, a delimiter with escaping, or a higher-level protocol such as HTTP.
+
+A socket can be blocking, non-blocking, or configured with a timeout. Set timeouts deliberately. Use maintained protocol libraries for HTTP rather than hand-implementing parsing, redirects, TLS, cookies, and connection pooling.
+
+## 6. Retry design and idempotency
+Retries are useful for transient failures, but dangerous if the operation may have succeeded remotely. If a client times out after sending a payment request, retrying blindly could charge twice.
+
+Good retry policy:
+- retry only classified transient failures;
+- retry safe or idempotent operations, or use an idempotency key;
+- use bounded attempts and exponential backoff with jitter;
+- set an overall deadline;
+- respect server-provided retry guidance;
+- avoid retry storms during outages.
+
+A retry loop without a limit can amplify an incident.
+
+## 7. Security at the network boundary
+- Use HTTPS and validate certificates.
+- Never put secrets in URLs or logs.
+- Validate remote JSON against an expected schema.
+- Limit response sizes and decompression ratios.
+- Treat redirects and user-supplied URLs carefully to avoid SSRF.
+- Apply authentication and authorization separately.
+- Avoid leaking internal exception details to remote clients.
+- Keep dependencies patched.
+
+## 8. Common mistakes
+- No timeout.
+- Assuming one read returns a complete message.
+- Retrying non-idempotent operations blindly.
+- Trusting remote response content.
+- Disabling TLS certificate verification.
+- Logging access tokens or personal data.
+- Using blocking clients in async request handlers.
+- Allowing arbitrary user-controlled URLs in server-side fetch features.
 
 ## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+Network latency usually dominates the CPU cost of small request/response operations. Connection pooling reduces repeated handshake overhead. Concurrency improves throughput only when the downstream service can handle it. Bound concurrency and response sizes; measure p50/p95/p99 latency and failure rates rather than only average duration.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+Use a high-level HTTP client for application APIs. Use raw sockets when learning transport behavior or implementing a specialized protocol. Do not hand-roll TLS or HTTP parsing in production.
 
-## 11. Real-world applications
-APIs, integrations, webhooks, and distributed services.
+## 10. Language comparison
+- **C:** sockets expose low-level OS networking; Python wraps sockets and offers higher-level clients.
+- **Java:** sockets and HTTP clients provide similar primitives, with different async/concurrency APIs.
+- **JavaScript:** fetch and Node networking APIs abstract HTTP; browser security adds CORS behavior.
+- **PHP:** streams and cURL are common HTTP options; Python's urllib/socket APIs serve analogous roles.
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+## 11. Practice lab
+1. Build a local TCP echo server and client; implement framing.
+2. Make an HTTP request with a timeout and bounded response read.
+3. Validate a JSON response and handle malformed data.
+4. Implement bounded exponential backoff for a simulated transient operation.
+5. Add an idempotency key to a mock create-payment endpoint.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** build a service integration client with connection reuse, timeouts, typed response parsing, safe retry rules, structured logs with secrets redacted, and tests using a local fake server.
 
-## 14. Flashcards
-- **Core idea:** Networking — Sockets.
-- **Runtime:** Networks can delay, lose, reorder, or reject data.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- TCP versus UDP?
+- Why can a TCP recv return fewer bytes than expected?
+- What does timeout mean and not mean?
+- What is idempotency and why does it matter for retries?
+- Why must TLS verification remain enabled?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
+- [socket](https://docs.python.org/3/library/socket.html)
+- [urllib.request](https://docs.python.org/3/library/urllib.request.html)
+- [http.client](https://docs.python.org/3/library/http.client.html)
+- [HTTP Semantics, RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)
+- [TLS 1.3, RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)
 
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+## 13. Line-by-line worked lab: bounded HTTP read
+
+~~~python
+from urllib.request import Request, urlopen
+
+def fetch_status(url):
+    request = Request(url, headers={"User-Agent": "learning-client/1.0"})
+    with urlopen(request, timeout=3.0) as response:
+        body = response.read(4096)
+        return response.status, body
+~~~
+
+1. Request constructs an HTTP request with an explicit user-agent.
+2. urlopen performs blocking network I/O.
+3. timeout bounds relevant blocking operations such as connection/read waits; it is not a complete workflow deadline.
+4. with closes the response resource on normal and exceptional exits.
+5. read(4096) limits this read to at most 4096 bytes.
+6. The function returns a status code and raw bytes; decoding and schema validation belong to the caller.
+
+A production client also needs an overall deadline, content-type checks, redirect/SSRF policy, response-size limits, retry classification, and safe logging.
+## Study checkpoint
+
+**Key takeaways**
+- Network boundaries are failure-prone and only partially observable.
+- Timeouts, response limits, TLS validation, and schema validation are baseline requirements.
+- Retries must be bounded and safe for the operation's idempotency semantics.
+
+**Flashcards**
+- Q: Does a timeout prove the server did nothing? A: No; the request may have completed remotely.
+- Q: What is TCP? A: A reliable ordered byte stream, not a message-framed protocol.
+- Q: What makes a retry safe? A: Idempotent semantics or a correctly enforced idempotency key, plus bounded policy.
+
+**Mini quiz**
+1. Why can recv return fewer bytes than requested?
+2. Why is disabling TLS verification unsafe?
+3. What is SSRF and why does user-controlled URL fetching need controls?

@@ -1,113 +1,148 @@
-# Chapter 19: Visualization
+# Chapter 19 — Data Visualization
+
+**Level:** Intermediate · **Prerequisites:** Chapters 01–18 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Choose a chart that matches a question, build figures with Matplotlib, understand the Figure/Axes/Artist model, label units and uncertainty, and avoid misleading visual encodings.
 
-## 1. Definition and mental model
-Chart selection, Matplotlib, Plotly, visual encodings, axes, uncertainty, accessibility, and narrative. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why visualize data
+Tables are precise but require readers to scan many values. A chart uses visual channels—position, length, color, shape, and area—to reveal patterns, comparisons, and outliers. The goal is not decoration; it is accurate communication.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Visualization provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+Start with the question:
+- Compare categories: bars.
+- Show change over ordered time: line.
+- Examine relationship between numeric variables: scatter.
+- Show distribution: histogram, box plot, or violin plot.
+- Show composition: stacked bars or carefully justified part-to-whole chart.
 
-## 3. Python internals
-A chart maps data to visual channels such as position, length, color, and shape. Good design lowers cognitive load without distorting evidence.
+## 2. Matplotlib's object model
+Matplotlib organizes a visualization around:
+- **Figure:** the overall canvas.
+- **Axes:** a plotting area with coordinate system.
+- **Axis:** controls scale, ticks, and tick labels.
+- **Artist:** visible elements such as lines, text, patches, and legends.
 
-Plotting libraries build figure/axes/artists or chart specifications and render them; transformations should be explicit. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+import matplotlib.pyplot as plt
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+months = ["Jan", "Feb", "Mar"]
+revenue = [12, 15, 14]
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+fig, ax = plt.subplots()
+ax.plot(months, revenue, marker="o")
+ax.set_title("Monthly revenue")
+ax.set_xlabel("Month")
+ax.set_ylabel("Revenue (USD)")
+fig.tight_layout()
+fig.savefig("revenue.png", dpi=150)
+~~~
 
-print(demonstrate("trace this call"))
-```
+Line-by-line:
+1. pyplot is the user-facing plotting interface.
+2. subplots creates a Figure and one Axes.
+3. plot adds a line Artist to the Axes.
+4. set_title and set_xlabel/set_ylabel make context explicit.
+5. tight_layout adjusts spacing.
+6. savefig renders the Figure to a file.
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+The object-oriented Axes API is preferable for reusable scripts and multiple charts because it makes ownership explicit.
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+## 3. Visual encoding and honesty
+Position and length are generally easier to compare accurately than area or angle. Start bar charts at zero when the length encodes magnitude; if a non-zero baseline is necessary, make it obvious and explain why. Label units. Distinguish missing values from zero. Do not truncate an axis to exaggerate small differences.
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+Color should encode a meaningful variable, not merely decorate. Use palettes that remain distinguishable for color-vision deficiencies and maintain adequate contrast. Avoid relying on color alone; add labels or shapes.
 
-## 7. Common mistakes and debugging
-Misleading axes, clutter, too many colors, omitted units, unsuitable chart types, missing context.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+## 4. Uncertainty and context
+Averages hide spread. Add distributions, confidence intervals, sample sizes, or uncertainty bands when they affect interpretation. State whether data is sampled, filtered, estimated, or incomplete. A chart can be numerically correct yet misleading if context is omitted.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+## 5. Data preparation and aggregation
+Charts display the data you provide. Verify aggregation level and denominators before plotting. For rates, show the numerator and denominator or clearly define the base. Do not compare totals across groups of very different sizes without normalization when the question is about relative performance.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+## 6. Static versus interactive visualization
+Matplotlib is strong for static publication-quality charts and scripted reports. Plotly is useful for interactive exploration and browser-based dashboards. Interactive charts still need accessible labels, clear scales, and a meaningful default view.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+## 7. Common mistakes
+- Wrong chart type for the question.
+- Missing title, axis labels, or units.
+- Non-zero bar baseline that exaggerates differences.
+- Too many colors or 3D effects.
+- Aggregating away meaningful variation.
+- Omitting sample size or uncertainty.
+- Confusing correlation with causation.
+- Saving charts without recording data/source and generation steps.
 
-## 11. Real-world applications
-Dashboards, science, product analytics, and executive reports.
+## 8. Best practices
+Write the chart title as the insight or question where appropriate. Keep scales comparable across panels. Use consistent units and time zones. Make labels readable. Choose a color palette for semantic meaning and accessibility. Include a caption with source, timeframe, and important caveats. Save the plotting code with the report so the figure is reproducible.
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+Rendering cost depends on number of points, artists, and output resolution. For very large datasets, aggregate or sample thoughtfully and preserve important outliers. Do not discard data silently for speed.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+## 9. When to use / when not to use
+Use a chart when it reveals a pattern or supports a decision. Use a table when exact values matter. Do not force every dataset into a visualization. Do not use pie charts for many categories or close comparisons; a sorted bar chart is usually easier to interpret.
 
-## 14. Flashcards
-- **Core idea:** Visualization — Chart selection.
-- **Runtime:** A chart maps data to visual channels such as position, length, color, and shape.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+## 10. Language comparison
+- **C:** visualization typically relies on external libraries; Python has a mature scientific plotting ecosystem.
+- **Java:** libraries such as JavaFX/JFreeChart provide plotting; Matplotlib is widely used in Python analytics.
+- **JavaScript:** D3/Plotly.js power browser visualizations; Python Plotly can generate interactive web outputs.
+- **PHP:** charting is often delegated to browser libraries or services; Python commonly builds charts as part of analysis pipelines.
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+## 11. Practice lab
+1. Plot monthly revenue as a line chart.
+2. Compare product categories with a sorted bar chart.
+3. Plot a distribution and show outliers.
+4. Add units, source, timeframe, and sample size.
+5. Create a deliberately misleading chart and write a critique.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+**Challenge:** build a small analytical report with a question, data-quality notes, three charts selected for different analytical purposes, uncertainty/caveats, and a reproducible script.
+
+## Interview check
+- Figure versus Axes versus Axis?
+- When is a line chart appropriate?
+- Why do bar charts generally need a zero baseline?
+- How would you communicate uncertainty?
+- Why are charts not evidence of causation?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
+- [Matplotlib quick start](https://matplotlib.org/stable/users/explain/quick_start.html)
+- [Matplotlib figures and axes](https://matplotlib.org/stable/users/explain/figure/index.html)
+- [Seaborn tutorial](https://seaborn.pydata.org/tutorial.html)
+- [Data visualization checklist](https://www.data-to-viz.com/)
 
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+## 13. Line-by-line worked lab: build and save a chart
+
+~~~python
+import matplotlib.pyplot as plt
+
+months = ["Jan", "Feb", "Mar"]
+revenue = [12, 15, 14]
+fig, ax = plt.subplots()
+ax.plot(months, revenue, marker="o")
+ax.set(title="Monthly revenue", xlabel="Month", ylabel="Revenue (USD)")
+fig.tight_layout()
+fig.savefig("revenue.png", dpi=150)
+~~~
+
+1. Import Matplotlib's pyplot interface.
+2. Define ordered category labels and numeric values.
+3. subplots creates a Figure and an Axes.
+4. plot adds a line and markers to the Axes.
+5. set applies a title and explicit axis labels/units.
+6. tight_layout adjusts spacing to reduce clipping.
+7. savefig renders the figure to an image file.
+
+A line chart is appropriate because the categories are ordered months. For unrelated categories, use a sorted bar chart. This example requires Matplotlib.
+## Study checkpoint
+
+**Key takeaways**
+- Choose visual encodings that communicate comparisons accurately.
+- Figure, Axes, Axis, and Artist are distinct Matplotlib concepts.
+- Units, baselines, sample size, and uncertainty are part of the chart's meaning.
+
+**Flashcards**
+- Q: What is a Figure? A: The overall plotting canvas.
+- Q: What is an Axes? A: A plotting region with coordinate system.
+- Q: Why label units? A: Values without units are ambiguous and easy to misinterpret.
+
+**Mini quiz**
+1. Which chart suits an ordered time series?
+2. Why do bar charts generally start at zero?
+3. How can a chart hide uncertainty or sample-size differences?

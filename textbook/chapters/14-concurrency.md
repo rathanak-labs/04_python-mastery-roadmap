@@ -1,113 +1,185 @@
-# Chapter 14: Concurrency
+# Chapter 14 — Concurrency
+
+**Level:** Advanced · **Prerequisites:** Chapters 01–13 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Distinguish concurrency and parallelism, select threads/processes/asyncio for the workload, protect shared state, understand event-loop scheduling and cancellation, and prevent deadlocks and unbounded work.
 
-## 1. Definition and mental model
-Threads, processes, GIL, synchronization, futures, asyncio, event loops, and cancellation. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. The problem: waiting and throughput
+A sequential program completes one operation before starting the next. If an operation spends most of its time waiting for a network or disk, the CPU may sit idle. Concurrency overlaps operations. Parallelism executes operations simultaneously on multiple execution resources.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Concurrency provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+Choose a concurrency model based on the bottleneck:
+- **Threads:** useful for blocking I/O and libraries that release the GIL.
+- **Processes:** useful for CPU-bound Python work when the work is large enough to justify process and serialization overhead.
+- **asyncio:** useful for many I/O operations when the libraries support non-blocking async I/O.
 
-## 3. Python internals
-Concurrency overlaps tasks; parallelism runs simultaneously. Threads share memory, processes isolate address spaces, and asyncio cooperatively switches at await points.
+## 2. Threads and shared memory
 
-Threads share heap objects; processes communicate across separate spaces; coroutines suspend and resume on an event loop. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+def host_name(url: str) -> str:
+    return urlparse(url).hostname or ""
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+urls = ["https://python.org", "https://example.com"]
+with ThreadPoolExecutor(max_workers=2) as pool:
+    hosts = list(pool.map(host_name, urls))
+print(hosts)
+~~~
 
-print(demonstrate("trace this call"))
-```
+ThreadPoolExecutor schedules calls on a bounded pool of OS threads. Threads share the process's address space, so shared mutable state needs synchronization. The GIL's exact behavior depends on Python implementation/build/version; do not assume that a Python-level CPU loop scales across threads in a conventional GIL-enabled CPython build.
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+## 3. Race conditions and locks
+A race condition occurs when the result depends on the timing/interleaving of operations. Even a simple read-modify-write sequence can be unsafe when multiple threads access shared state.
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+~~~python
+from threading import Lock
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+counter = 0
+counter_lock = Lock()
 
-## 7. Common mistakes and debugging
-Race conditions, deadlocks, blocking event loops, unbounded tasks, assuming async means CPU parallelism.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+def increment():
+    global counter
+    with counter_lock:
+        counter += 1
+~~~
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+The lock protects the critical section. Keep it small, acquire locks in a consistent order, and never hold a lock while waiting for unrelated network I/O unless the design requires it. A lock can prevent races but can also create deadlocks if acquisition order is inconsistent.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+## 4. Processes for CPU-bound work
+ProcessPoolExecutor runs tasks in separate processes. Processes have separate address spaces; arguments and results generally need to be serialized and transferred. This avoids sharing Python objects directly but introduces startup, IPC, pickling, and memory costs. Functions and arguments must satisfy the executor's pickling/platform constraints. Use the main guard in scripts that create process pools, especially on platforms that spawn processes.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+## 5. asyncio: cooperative concurrency
 
-## 11. Real-world applications
-Web servers, crawlers, workers, and responsive apps.
+~~~python
+import asyncio
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+async def fetch_simulated(name: str, delay: float) -> str:
+    await asyncio.sleep(delay)
+    return f"done: {name}"
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+async def main():
+    results = await asyncio.gather(
+        fetch_simulated("A", 0.2),
+        fetch_simulated("B", 0.1),
+    )
+    print(results)
 
-## 14. Flashcards
-- **Core idea:** Concurrency — Threads.
-- **Runtime:** Concurrency overlaps tasks; parallelism runs simultaneously.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+asyncio.run(main())
+~~~
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+Calling an async function creates a coroutine object; it does not by itself run the coroutine to completion. asyncio.run starts an event loop for the top-level coroutine. await suspends the current coroutine while an awaitable is pending, allowing the event loop to run other tasks.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+The example simulates waiting; it does not perform network I/O. In real applications, use async-compatible clients and drivers. Calling a blocking function directly inside an async handler blocks the event loop and stalls other tasks.
+
+## 6. Structured concurrency and cancellation
+On Python 3.11+, asyncio.TaskGroup provides a context-managed task group. The group waits for its tasks and propagates failures in a structured way:
+
+~~~python
+import asyncio
+
+async def worker(name):
+    await asyncio.sleep(0.1)
+    return name
+
+async def main():
+    async with asyncio.TaskGroup() as group:
+        first = group.create_task(worker("first"))
+        second = group.create_task(worker("second"))
+    print(first.result(), second.result())
+
+asyncio.run(main())
+~~~
+
+Cancellation is part of task lifecycle management. Use try/finally for cleanup and generally allow CancelledError to propagate after cleanup. Swallowing cancellation can break structured concurrency and shutdown behavior.
+
+## 7. Backpressure and bounded work
+Creating one task for every item in an unbounded stream can exhaust memory and overwhelm downstream services. Use bounded queues, semaphores, worker pools, or producer/consumer patterns. Apply timeouts and define what happens when work fails or is cancelled.
+
+## 8. Common mistakes
+- Assuming async automatically parallelizes CPU work.
+- Blocking the event loop with synchronous I/O or long CPU work.
+- Sharing mutable state between threads without synchronization.
+- Creating unbounded tasks.
+- Swallowing cancellation.
+- Deadlocking by waiting on work submitted to the same exhausted executor.
+- Ignoring process startup and serialization costs.
+
+## 9. Performance and selection
+Measure throughput, latency, CPU utilization, memory, and error rate. For a small number of blocking network calls, threads may be simplest. For thousands of concurrent sockets, asyncio can reduce thread overhead if the full stack supports it. For CPU-bound work, processes or native/vectorized code may be better. No model is universally fastest.
+
+## 10. Language comparison
+- **C:** threads/processes expose OS-level concurrency primitives; Python adds higher-level executors and async abstractions.
+- **Java:** thread pools, virtual threads, and futures have analogous goals; scheduling and runtime details differ.
+- **JavaScript:** event-loop concurrency resembles asyncio conceptually, but execution model and APIs differ.
+- **PHP:** concurrent execution commonly relies on workers/extensions or external queues; model depends on runtime and deployment.
+
+## 11. Practice lab
+1. Run blocking tasks sequentially and with ThreadPoolExecutor.
+2. Protect a shared counter with Lock.
+3. Run a CPU-bound function in a ProcessPoolExecutor and measure serialization overhead.
+4. Convert a simulated I/O workflow to asyncio.
+5. Add cancellation, timeout, and bounded concurrency.
+
+**Challenge:** build a concurrent URL metadata checker with bounded workers, per-request timeouts, retry policy, cancellation-safe cleanup, and a report of latency/failure rates. Do not send uncontrolled traffic to public sites.
+
+## Interview check
+- Concurrency versus parallelism?
+- When threads, processes, or asyncio?
+- What is a race condition?
+- Why can a blocking call freeze an event loop?
+- Why must cancellation generally propagate?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
+- [asyncio overview](https://docs.python.org/3/library/asyncio.html)
+- [Coroutines and tasks](https://docs.python.org/3/library/asyncio-task.html)
+- [concurrent.futures](https://docs.python.org/3/library/concurrent.futures.html)
+- [threading](https://docs.python.org/3/library/threading.html)
+- [multiprocessing](https://docs.python.org/3/library/multiprocessing.html)
 
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+## 13. Line-by-line worked lab: concurrent coroutines
+
+~~~python
+import asyncio
+
+async def task(name, delay):
+    await asyncio.sleep(delay)
+    return name
+
+async def main():
+    async with asyncio.TaskGroup() as group:
+        first = group.create_task(task("A", 0.2))
+        second = group.create_task(task("B", 0.1))
+    return first.result(), second.result()
+
+print(asyncio.run(main()))
+~~~
+
+1. Import asyncio.
+2. async def defines a coroutine function.
+3. Calling task creates a coroutine object; it does not by itself run it.
+4. await suspends the coroutine while the timer is pending, allowing the event loop to run other tasks.
+5. main creates a TaskGroup context that owns both tasks.
+6. create_task schedules each coroutine in the group.
+7. Exiting the TaskGroup waits for its tasks and propagates failures.
+8. result reads each completed task's result.
+9. asyncio.run creates/runs/closes the top-level event loop.
+
+The example overlaps waits; it does not execute CPU-bound Python code in parallel.
+## Study checkpoint
+
+**Key takeaways**
+- Concurrency overlaps tasks; parallelism executes simultaneously.
+- Threads share memory, processes isolate address spaces, asyncio cooperatively schedules coroutines.
+- Cancellation, backpressure, and synchronization are correctness concerns.
+
+**Flashcards**
+- Q: When is asyncio a good fit? A: Many concurrent I/O tasks with async-compatible libraries.
+- Q: What is a race condition? A: Outcome depends on timing/interleaving of concurrent operations.
+- Q: Why propagate CancelledError? A: Structured task cleanup and shutdown depend on cancellation semantics.
+
+**Mini quiz**
+1. Why might threads not speed up a CPU-bound Python loop?
+2. What does await do to the current coroutine?
+3. Why is unbounded task creation dangerous?

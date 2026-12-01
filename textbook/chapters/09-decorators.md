@@ -1,113 +1,187 @@
-# Chapter 09: Decorators
+# Chapter 09 — Decorators
+
+**Level:** Intermediate · **Prerequisites:** Chapters 01–08 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Explain first-class functions and closures, translate decorator syntax into its equivalent assignment, write decorators that preserve metadata, support arbitrary call signatures, and recognize when decorators obscure behavior.
 
-## 1. Definition and mental model
-First-class functions, closures, decorator syntax, wrappers, metadata, and parameterized decorators. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why decorators exist
+Several functions may need the same additional behavior: timing, logging, authorization, caching, registration, or retries. Copying that behavior into every function causes duplication. A decorator wraps or transforms a callable so the extra behavior is applied consistently.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Decorators provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+A decorator is not magic syntax. It is a callable that receives an object (often a function) and returns an object (often a wrapper function).
 
-## 3. Python internals
-`@decorator` passes the newly defined function to the decorator and binds the returned object to the name. Closures retain wrapped callables.
+## 2. Functions are values
+Functions can be assigned, passed, and returned:
 
-The decorated name commonly references a wrapper closure that retains the original callable. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+def greet(name):
+    return f"Hello, {name}"
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+say_hello = greet
+assert say_hello("Ada") == "Hello, Ada"
+~~~
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+The name say_hello refers to the same function object. This ability allows one function to receive another function as input.
 
-print(demonstrate("trace this call"))
-```
+## 3. Build a decorator step by step
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+~~~python
+from functools import wraps
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+def announce(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        print(f"calling {func.__name__}")
+        return func(*args, **kwargs)
+    return wrapper
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+@announce
+def add(left, right):
+    return left + right
 
-## 7. Common mistakes and debugging
-Not returning wrapper, losing metadata, mishandling arguments, hiding side effects.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+assert add(2, 3) == 5
+~~~
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+Line-by-line:
+1. wraps is a helper that copies useful metadata from the wrapped callable.
+2. announce receives the original function as func.
+3. wrapper accepts arbitrary positional and keyword arguments.
+4. The wrapper performs extra behavior before the call.
+5. func(*args, **kwargs) invokes the original function with the caller's arguments.
+6. Returning its result preserves the function's result contract.
+7. announce returns wrapper.
+8. @announce is equivalent to add = announce(add) after the function definition.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+Without functools.wraps, introspection sees the wrapper's name/docstring and tooling may lose metadata. wraps does not make a wrapper's implementation identical to the original; it preserves selected metadata and sets __wrapped__.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+## 4. Decorators with configuration
+A parameterized decorator adds one more function layer:
 
-## 11. Real-world applications
-Metrics, access control, caching, registration, and framework routes.
+~~~python
+from functools import wraps
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+def repeat(times):
+    def decorate(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            result = None
+            for _ in range(times):
+                result = func(*args, **kwargs)
+            return result
+        return wrapper
+    return decorate
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+@repeat(3)
+def greet():
+    print("hello")
+~~~
 
-## 14. Flashcards
-- **Core idea:** Decorators — First-class functions.
-- **Runtime:** `@decorator` passes the newly defined function to the decorator and binds the returned object to the name.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+repeat(3) creates a decorator configured with times=3. That decorator receives greet and returns the wrapper. Each invocation of the decorated function calls the original three times. This decorator's return policy is deliberate: only the last result is returned.
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+## 5. Memory and execution
+A wrapper closure retains references to the original function and any configuration captured from an enclosing scope:
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+~~~text
+decorated name
+     |
+     v
+wrapper function object
+     | closure cells
+     +------> original function
+     +------> decorator configuration
+~~~
+
+This can keep objects alive longer than expected. Avoid capturing large mutable objects unnecessarily.
+
+## 6. Signature and async concerns
+A generic wrapper using *args and **kwargs is flexible, but static tools may not infer the original signature. wraps helps introspection; advanced typing can use ParamSpec to preserve callable parameter types. A decorator around async functions must await the wrapped coroutine or return an awaitable in a way that preserves async semantics. A synchronous wrapper that calls an async function but never awaits it is a common bug.
+
+## 7. Common mistakes
+- Forgetting to return wrapper.
+- Forgetting to return the wrapped function's result.
+- Omitting wraps and losing metadata.
+- Accidentally invoking the function during decoration rather than returning a wrapper.
+- Changing exceptions or return values unintentionally.
+- Decorating async functions with an incompatible synchronous wrapper.
+- Stacking decorators without understanding application order.
+
+Decorator order is nested: @outer above @inner is equivalent to function = outer(inner(function)).
+
+## 8. Best practices and when to use
+Use decorators for cross-cutting behavior with a clear, consistent contract. Keep them transparent, preserve metadata, document side effects, and test both wrapped and unwrapped behavior. Do not decorate every function just because a framework supports it. If the wrapper makes control flow hard to discover, prefer an explicit helper or composition.
+
+Decorator overhead adds a function call and wrapper logic; measure if the path is performance-critical. Caching decorators also introduce state, memory retention, and invalidation questions.
+
+## 9. Language comparison
+- **C:** function pointers can pass behavior, but there is no direct language-level equivalent of Python's decorator syntax.
+- **Java:** annotations often provide metadata; proxies/interceptors can add behavior, but the mechanism differs.
+- **JavaScript:** higher-order functions can wrap functions in a similar way.
+- **PHP:** callable wrappers and attributes can support cross-cutting behavior; Python decorators are direct callable transformations.
+
+## 10. Practice lab
+1. Write a decorator that prints a function name before invocation.
+2. Add wraps and compare __name__ with and without it.
+3. Write a timing decorator using time.perf_counter.
+4. Write a configurable retry decorator with a bounded attempt count; do not retry every exception.
+5. Write a decorator for an async function and test that it awaits correctly.
+
+**Challenge:** implement a small authorization decorator for a CLI service. Make the policy explicit, test allowed/denied cases, preserve exceptions and return values, and explain why authorization should still be enforced at the actual security boundary.
+
+## Interview check
+- What is a decorator?
+- Expand @decorator into its equivalent assignment.
+- Why use functools.wraps?
+- How do parameterized decorators work?
+- What changes when decorating an async function?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
+- [Function definitions and decorators](https://docs.python.org/3/reference/compound_stmts.html#function-definitions)
+- [functools.wraps](https://docs.python.org/3/library/functools.html#functools.wraps)
+- [PEP 612: ParamSpec](https://peps.python.org/pep-0612/)
 
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+## 13. Line-by-line worked lab: preserve callable metadata
+
+~~~python
+from functools import wraps
+
+def trace_call(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        print(f"calling {func.__name__}")
+        result = func(*args, **kwargs)
+        return result
+    return wrapper
+
+@trace_call
+def multiply(left, right):
+    return left * right
+
+assert multiply(3, 4) == 12
+~~~
+
+1. Import wraps, which copies useful metadata and records the wrapped callable.
+2. trace_call receives the original function object.
+3. wrapper accepts the original call's positional and keyword arguments.
+4. The print statement adds the cross-cutting trace behavior.
+5. func(...) invokes the original function with the same arguments.
+6. result stores the returned object; the wrapper then returns it unchanged.
+7. trace_call returns wrapper, which becomes the name multiply because of decorator syntax.
+8. The assertion checks that decoration did not alter the return contract.
+
+If the wrapper omitted return result, multiply would return None. The wrapper closure retains func, so the original function remains reachable.
+## Study checkpoint
+
+**Key takeaways**
+- A decorator is a callable transformation, not magic syntax.
+- Decorator syntax assigns the result of applying the decorator to the function.
+- wraps preserves useful metadata; wrappers must preserve return/exception semantics.
+
+**Flashcards**
+- Q: What is @decorator equivalent to? A: function = decorator(function).
+- Q: Why use functools.wraps? A: Preserve metadata and set __wrapped__.
+- Q: What is a parameterized decorator? A: A function that returns a decorator configured with arguments.
+
+**Mini quiz**
+1. Why should a wrapper return the original function's result?
+2. What is the order when two decorators are stacked?
+3. What must a decorator consider when wrapping an async function?
