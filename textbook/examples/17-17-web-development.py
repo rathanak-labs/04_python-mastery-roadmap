@@ -1,5 +1,9 @@
 # Framework-independent request validation/service boundary example.
+import json
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from io import BytesIO
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -20,10 +24,6 @@ assert create_user(CreateUserRequest(" ADA@example.com "))["email"] == "ada@exam
 
 # A minimal WSGI application using only the Python standard library.
 # This demonstrates the server/application boundary, not a production framework.
-import json
-from io import BytesIO
-from typing import Any, Callable, Iterable
-
 MAX_BODY_BYTES = 16_384
 StartResponse = Callable[[str, list[tuple[str, str]]], None]
 
