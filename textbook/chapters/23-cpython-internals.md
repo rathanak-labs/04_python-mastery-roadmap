@@ -153,3 +153,225 @@ The exact instructions depend on CPython version and specialization state. Bytec
 1. What state does a frame represent?
 2. Why might process RSS stay high after Python objects are freed?
 3. Does the GIL make compound shared-state operations automatically safe?
+
+## 14. Name binding, identity, and object lifetime
+
+Python variables are names bound to objects; they are not typed storage boxes that contain values. Assignment usually changes a binding, while mutation changes an existing object.
+
+~~~python
+first = [1, 2]
+alias = first
+first = [3, 4]
+alias.append(5)
+
+print(first)  # [3, 4]
+print(alias)  # [1, 2, 5]
+~~~
+
+Execution and memory model:
+
+~~~text
+Before rebinding:
+first ─┐
+       ├──> list object [1, 2]
+alias ─┘
+
+After first = [3, 4]:
+first ─────> list object [3, 4]
+alias ─────> list object [1, 2, 5]
+~~~
+
+1. The first assignment creates a list object and binds the name first to it.
+2. The second assignment binds alias to the same object; it does not copy the list.
+3. Rebinding first creates/binds a different list. alias still refers to the original.
+4. append mutates the original list, so the mutation is visible through alias.
+
+The is operator tests object identity; == tests equality as defined by the objects. Use identity for singleton checks such as value is None, not to compare ordinary numbers or strings. id() returns an identity value whose exact meaning is implementation-dependent; in CPython it is commonly related to an object's address during its lifetime, but code must not depend on that.
+
+### Namespaces and the LEGB lookup rule
+
+For a name used inside a function, Python's common lookup order is Local, Enclosing, Global, Builtins (LEGB). global and nonlocal change which binding an assignment targets; they do not make objects global or copy them.
+
+~~~python
+rate = 0.10
+
+def make_pricer():
+    discount = 0.05
+
+    def price(amount):
+        return amount * (1 - discount) * (1 + rate)
+
+    return price
+
+calculate = make_pricer()
+print(calculate(100))
+~~~
+
+The returned function retains access to the enclosing discount binding through a closure cell even after make_pricer has returned. Its global rate is resolved in the module namespace when the function runs. A frame is an execution context; a closure is a mechanism for retaining references to enclosing bindings.
+
+## 15. Code objects, function objects, and frames
+
+A function object is not the same thing as its code object. A function includes a reference to code plus globals, defaults, annotations, and possibly closure cells. A code object describes compiled code and metadata. A frame represents a particular execution of code with local state and a current instruction position.
+
+~~~python
+def add_tax(amount, rate=0.1):
+    total = amount * (1 + rate)
+    return total
+
+function = add_tax
+code = function.__code__
+
+print(function.__name__)
+print(code.co_varnames)
+print(code.co_consts)
+print(code.co_argcount)
+~~~
+
+- function.__code__ exposes the code object for inspection.
+- co_varnames describes local and argument names; its exact layout is an implementation detail.
+- co_consts contains constants referenced by the compiled code.
+- co_argcount reports the positional argument count represented by the code object.
+
+Use documented introspection APIs for diagnostics and tooling. Do not modify code-object internals or assume the layout is stable across Python versions.
+
+## 16. Bytecode and the evaluation loop
+
+The Python compiler translates source into bytecode instructions. CPython's interpreter evaluates those instructions, maintaining execution state and calling object protocols for operations such as addition, iteration, attribute access, and function calls.
+
+The simplified model is:
+
+~~~text
+.py source
+   |
+   v
+parser and compiler
+   |
+   v
+code object
+   |  bytecode + constants + names
+   v
+interpreter / evaluation loop
+   |
+   +--> frame state
+   +--> Python objects
+   +--> C functions / extension code
+   |
+   v
+result or exception
+~~~
+
+Modern CPython versions may specialize or adapt instructions while code runs. This is one reason disassembly can differ by version and runtime state. The dis module is a diagnostic tool, not a promise that a particular opcode will always be emitted.
+
+## 17. Reference counting, finalization, and cycles
+
+Reference counting explains many object lifetimes in CPython, but application code should not rely on an object's destructor running at a precise moment. Cycles, interpreter shutdown, resurrection, implementation differences, and finalizer ordering make such assumptions unsafe.
+
+Prefer explicit resource management:
+
+~~~python
+from pathlib import Path
+
+path = Path("report.txt")
+with path.open("w", encoding="utf-8") as file:
+    file.write("complete")
+~~~
+
+The context manager closes the file when the block exits, including when an exception is raised. This is more reliable than expecting garbage collection to close it eventually.
+
+The gc module can help inspect or collect cyclic garbage, but forcing collections in ordinary business logic is rarely a good design. Weak references are useful when an observer/cache must not keep an otherwise-unused object alive; they are not a replacement for a clear ownership model.
+
+## 18. Practical lab: inspect a closure and trace allocations
+
+~~~python
+import dis
+import tracemalloc
+
+
+def make_multiplier(factor: int):
+    def multiply(value: int) -> int:
+        return value * factor
+
+    return multiply
+
+
+tracemalloc.start()
+multiply_by_three = make_multiplier(3)
+results = [multiply_by_three(number) for number in range(10_000)]
+current, peak = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+
+print(multiply_by_three.__closure__[0].cell_contents)  # 3
+print(results[:3])  # [0, 3, 6]
+print(f"current={current:,}; peak={peak:,}")
+dis.dis(multiply_by_three)
+~~~
+
+Line-by-line execution:
+1. make_multiplier creates a local binding named factor.
+2. The nested function refers to factor, so Python preserves the binding in a closure cell.
+3. Returning multiply does not destroy the captured value; the returned function still refers to the cell.
+4. tracemalloc.start() begins tracing Python memory allocations.
+5. The list comprehension calls the closure 10,000 times and creates a result list.
+6. get_traced_memory() returns current and peak traced allocation sizes; these are not total process RSS.
+7. __closure__ and cell_contents expose closure information for inspection.
+8. dis.dis displays implementation-specific bytecode for the function.
+
+Expected functional results are stable, but allocation numbers and bytecode are environment-dependent. This is a learning experiment, not a performance benchmark.
+
+## 19. GIL, threads, and free-threaded CPython: a careful mental model
+
+The GIL is an interpreter implementation mechanism, not a substitute for application synchronization. In a conventional GIL-enabled CPython build, only one thread at a time executes Python bytecode under the lock, but threads can still interleave around I/O, blocking calls, and extension code that releases the GIL. A compound operation over shared mutable state can still be logically unsafe.
+
+Free-threaded CPython builds change the concurrency model and introduce their own compatibility and performance considerations. Do not assume that a build is free-threaded merely because the Python version supports such a build. Inspect the actual interpreter/build documentation and test the libraries used by the application.
+
+Use locks, queues, immutable messages, or ownership transfer to make shared-state rules explicit. Choose threads for I/O concurrency, processes for CPU parallelism when process overhead is justified, and native/vectorized libraries when they provide an appropriate optimized operation.
+
+## 20. Performance and memory investigation checklist
+
+1. Reproduce the issue with a small representative input.
+2. Record Python implementation, version, build, OS, and dependency versions.
+3. Profile CPU time with cProfile or an appropriate sampling profiler.
+4. Trace Python allocations with tracemalloc.
+5. Measure process/container memory separately if native buffers or extensions are involved.
+6. Look for retained references, unbounded caches, queues, and accidental materialization.
+7. Change one thing and rerun the same workload.
+8. Verify output correctness and memory behavior, not just elapsed time.
+
+## 21. Additional common misconceptions
+
+- A Python name is not a C-style typed memory slot.
+- del name removes a binding; it does not guarantee immediate process memory reduction.
+- sys.getsizeof reports shallow object size, not the full object graph.
+- gc.collect() is not a universal memory-leak fix.
+- The GIL does not protect application invariants.
+- A frame/stack/heap diagram is a teaching model, not a portable memory-layout contract.
+
+## 22. Mastery exercises
+
+**Level 1 — Beginner**
+1. Explain the difference between rebinding and mutation using two aliases.
+2. Explain is versus == and give one correct use of is.
+
+**Level 2 — Intermediate**
+1. Write a closure that captures a configurable tax rate.
+2. Inspect its __closure__ and explain what the cell contains.
+3. Disassemble a function and explain why opcode names should not be asserted in portable tests.
+
+**Level 3 — Advanced**
+1. Create a reference cycle and inspect it with gc in an isolated process.
+2. Use tracemalloc to compare a list-producing function with a generator-based consumer.
+3. Explain why sys.getsizeof and RSS answer different questions.
+
+**Level 4 — Interview**
+1. Explain the source-to-bytecode-to-frame execution path.
+2. Compare a function object, code object, frame, and closure cell.
+3. Explain reference counting and why cyclic GC is needed.
+4. Describe how the GIL affects CPU-bound threads and why synchronization is still required.
+
+**Level 5 — Real-world investigation**
+Create a small service that appears to leak memory. Form a hypothesis, capture allocation snapshots, inspect object references, distinguish Python allocations from native/process memory, and write a report that separates confirmed evidence from assumptions.
+
+## Chapter 23 summary
+
+CPython is a concrete implementation of Python. Its compiler creates code objects, its interpreter evaluates bytecode in frames, and its object model uses references and namespaces. Reference counting and cyclic garbage collection help manage object lifetime, while allocator behavior explains why process memory may remain high. These details are powerful diagnostic tools, but they are not permission to depend on private implementation behavior.
+
