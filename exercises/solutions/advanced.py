@@ -146,35 +146,45 @@ class AsyncWorkerPool:
         completion: asyncio.Future[JobResult[object]] = loop.create_future()
         job = _Job(str(uuid4()), operation, completion)
 
+        enqueue_task: asyncio.Task[None] | None = None
         async with self._lifecycle_lock:
             if not self._accepting:
                 raise PoolClosedError("worker pool is not accepting jobs")
-            enqueue_task = asyncio.create_task(self._queue.put(job))
-            self._pending_enqueues.add(enqueue_task)
+            try:
+                # Admit immediately whenever capacity already exists. This
+                # makes acceptance atomic with the lifecycle check.
+                self._queue.put_nowait(job)
+            except asyncio.QueueFull:
+                # Only genuinely blocked producers need a background put task.
+                enqueue_task = asyncio.create_task(self._queue.put(job))
+                self._pending_enqueues.add(enqueue_task)
 
-        shutdown_task = asyncio.create_task(self._shutdown_event.wait())
-        try:
-            done, _ = await asyncio.wait(
-                (enqueue_task, shutdown_task),
-                return_when=asyncio.FIRST_COMPLETED,
-            )
-            if enqueue_task not in done or (
-                enqueue_task.cancelled() and self._shutdown_event.is_set()
-            ):
+        if enqueue_task is not None:
+            shutdown_task = asyncio.create_task(self._shutdown_event.wait())
+            try:
+                done, _ = await asyncio.wait(
+                    (enqueue_task, shutdown_task),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if enqueue_task not in done or (
+                    enqueue_task.cancelled() and self._shutdown_event.is_set()
+                ):
+                    if not enqueue_task.done():
+                        enqueue_task.cancel()
+                    await asyncio.gather(enqueue_task, return_exceptions=True)
+                    raise PoolClosedError(
+                        "worker pool shut down before the job was admitted"
+                    )
+                await enqueue_task
+            except BaseException:
                 if not enqueue_task.done():
                     enqueue_task.cancel()
-                await asyncio.gather(enqueue_task, return_exceptions=True)
-                raise PoolClosedError("worker pool shut down before the job was admitted")
-            await enqueue_task
-        except BaseException:
-            if not enqueue_task.done():
-                enqueue_task.cancel()
-                await asyncio.gather(enqueue_task, return_exceptions=True)
-            raise
-        finally:
-            shutdown_task.cancel()
-            await asyncio.gather(shutdown_task, return_exceptions=True)
-            self._pending_enqueues.discard(enqueue_task)
+                    await asyncio.gather(enqueue_task, return_exceptions=True)
+                raise
+            finally:
+                shutdown_task.cancel()
+                await asyncio.gather(shutdown_task, return_exceptions=True)
+                self._pending_enqueues.discard(enqueue_task)
 
         result = await asyncio.shield(completion)
         return JobResult(
