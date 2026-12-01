@@ -1,5 +1,5 @@
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator
 
 
 class InvalidAgeError(ValueError):
@@ -17,10 +17,6 @@ def parse_age(raw: str) -> int:
 
 
 assert parse_age("21") == 21
-
-
-from contextlib import contextmanager
-from typing import Iterator
 
 
 class InvalidPortError(ValueError):
@@ -58,7 +54,7 @@ try:
     try:
         raise OSError("disk unavailable")
     except OSError:
-        raise RuntimeError("configuration could not be loaded")
+        raise RuntimeError("configuration could not be loaded")  # noqa: B904 - intentional implicit-context demonstration
 except RuntimeError as exc:
     assert isinstance(exc.__context__, OSError)
     assert exc.__cause__ is None
