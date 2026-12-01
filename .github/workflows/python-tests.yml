@@ -10,6 +10,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install --upgrade pip pytest ruff mypy
+      - run: python -m pip install --upgrade pip
+      # Verify that the documentation-first project installs as an editable distribution.
+      - run: python -m pip install -e .
+      - run: python -m pip install -e exercises/solutions/library_demo
+      - run: python -m pip install pytest ruff mypy
       - run: ruff check .
-      - run: pytest
+      - run: mypy --ignore-missing-imports textbook/examples exercises/solutions
+      - run: mypy --ignore-missing-imports exercises/solutions/library_demo/src
+      - run: pytest tests exercises/solutions/library_demo/tests
+
+  optional-examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e ".[analysis,ml,web]" pytest
+      - run: pytest tests/test_textbook_examples.py

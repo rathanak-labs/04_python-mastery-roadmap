@@ -181,3 +181,44 @@ This compares lookup-only cost. If your application rebuilds the set for every q
 1. Why benchmark equivalent workloads?
 2. What memory cost can an unbounded cache introduce?
 3. Why may a vectorized operation lose on a tiny input?
+
+## 14. Production-oriented worked lab: profile CPU time and Python allocations
+
+A benchmark tells you how long a workload took; a profiler helps locate the work. Memory tracing answers a different question from CPU profiling, so measure them separately.
+
+~~~python
+import cProfile
+import pstats
+import tracemalloc
+
+
+def build_report(rows: int) -> list[dict[str, int]]:
+    return [{"value": number, "square": number * number} for number in range(rows)]
+
+
+if __name__ == "__main__":
+    profiler = cProfile.Profile()
+    profiler.enable()
+    report = build_report(100_000)
+    profiler.disable()
+    pstats.Stats(profiler).sort_stats("cumulative").print_stats(10)
+
+    tracemalloc.start()
+    second_report = build_report(100_000)
+    current_bytes, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    print(len(report), len(second_report))
+    print(f"current={current_bytes:,} bytes; peak={peak_bytes:,} bytes")
+~~~
+
+Execution walkthrough:
+1. build_report creates a representative list of dictionaries; the workload intentionally allocates many Python objects.
+2. cProfile records function-call timing while the workload runs.
+3. sort_stats("cumulative") ranks functions by time including calls they make; print_stats(10) limits the displayed report.
+4. tracemalloc starts a separate allocation-tracing session for a second run.
+5. get_traced_memory returns currently traced and peak traced Python allocation sizes.
+6. stop ends tracing so it does not add overhead to later application work.
+
+Run the same workload and environment before and after a change. tracemalloc does not measure every native allocation or equal process resident memory. For large production systems, combine Python allocation tracing with process/container memory metrics and an end-to-end load test. Profiling adds overhead, so do not treat profiled timings as ordinary production latency.
+

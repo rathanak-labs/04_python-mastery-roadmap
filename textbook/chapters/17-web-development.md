@@ -137,7 +137,7 @@ Use Flask when you want a small flexible WSGI framework, Django when you need an
 - [Django security](https://docs.djangoproject.com/en/5.2/topics/security/)
 - [OWASP API Security Top 10](https://owasp.org/www-project-api-security/)
 
-## 13. Line-by-line worked lab: keep business logic outside HTTP
+## 14. Line-by-line worked lab: keep business logic outside HTTP
 
 ~~~python
 from fastapi import FastAPI, HTTPException
@@ -190,3 +190,59 @@ This teaching sample omits persistence and authentication. Add both before treat
 1. Why keep business logic outside route functions?
 2. What is the difference between 401 and 403?
 3. Why is a modular monolith often a sensible starting point?
+
+
+## 15. Worked execution trace: test a service without starting HTTP
+
+~~~python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class CreateUser:
+    email: str
+
+
+class FakeUserRepository:
+    def __init__(self):
+        self.saved = []
+
+    def save(self, email: str) -> None:
+        self.saved.append(email)
+
+
+def register_user(command: CreateUser, repository: FakeUserRepository):
+    email = command.email.strip().casefold()
+    if "@" not in email:
+        raise ValueError("invalid email")
+    repository.save(email)
+    return {"email": email, "status": "created"}
+
+
+def test_register_user_normalizes_and_saves():
+    repository = FakeUserRepository()
+
+    result = register_user(CreateUser(" ADA@EXAMPLE.COM "), repository)
+
+    assert result == {
+        "email": "ada@example.com",
+        "status": "created",
+    }
+    assert repository.saved == ["ada@example.com"]
+~~~
+
+**Why this design is testable:** the service depends on a repository behavior rather than a web framework or a real database. The fake repository records the observable interaction in memory. The test can focus on the business contract without opening a server, making an HTTP request, or creating database state.
+
+**Execution**
+1. Construct a fake repository with an empty list.
+2. Create an immutable command object containing the raw email.
+3. Call the service function.
+4. The service trims whitespace and normalizes case.
+5. It validates the basic domain rule.
+6. It calls `save` on the injected repository.
+7. The fake records the normalized address.
+8. The test checks both the returned result and the side effect.
+
+**Boundary distinction:** this is a service unit test. A separate API test should verify request parsing, HTTP status mapping, and response serialization. An integration test should verify the real repository and database work together.
+
+**Security reminder:** the simple `"@"` check is only a teaching rule, not complete email validation. Registration also needs duplicate handling, verification policy, abuse controls, and appropriate authorization/business rules.

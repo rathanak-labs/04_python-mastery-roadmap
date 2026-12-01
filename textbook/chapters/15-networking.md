@@ -27,6 +27,7 @@ Status codes are meaningful contracts: 2xx indicates success, 3xx redirection, 4
 ## 4. A bounded HTTP request using the standard library
 
 ~~~python
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 def fetch_text(url: str, timeout: float = 5.0) -> str:
@@ -34,10 +35,13 @@ def fetch_text(url: str, timeout: float = 5.0) -> str:
         url,
         headers={"User-Agent": "python-learning-example/1.0"},
     )
-    with urlopen(request, timeout=timeout) as response:
-        if response.status != 200:
-            raise RuntimeError(f"unexpected status: {response.status}")
-        payload = response.read(100_000)
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise RuntimeError(f"unexpected status: {response.status}")
+            payload = response.read(100_000)
+    except HTTPError as exc:
+        raise RuntimeError(f"HTTP request failed: {exc.code}") from exc
     return payload.decode("utf-8")
 ~~~
 
@@ -49,6 +53,8 @@ Line-by-line:
 5. status is checked before interpreting the body.
 6. read(100_000) limits bytes read in this example; production code should also enforce response-size and content-type policy.
 7. decode converts bytes to text using the expected encoding. Invalid UTF-8 raises UnicodeDecodeError.
+
+urllib.request.urlopen normally raises HTTPError for HTTP error responses such as 404 or 500, before a response object reaches the status check. The example translates that exception while preserving its cause. The explicit status check still rejects non-200 responses that are returned normally, such as 204.
 
 This example is synchronous. In async applications use an async HTTP client instead of calling blocking urlopen directly inside the event loop.
 
@@ -124,7 +130,7 @@ Use a high-level HTTP client for application APIs. Use raw sockets when learning
 - [HTTP Semantics, RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)
 - [TLS 1.3, RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)
 
-## 13. Line-by-line worked lab: bounded HTTP read
+## 12. Line-by-line worked lab: bounded HTTP read
 
 ~~~python
 from urllib.request import Request, urlopen
@@ -160,3 +166,55 @@ A production client also needs an overall deadline, content-type checks, redirec
 1. Why can recv return fewer bytes than requested?
 2. Why is disabling TLS verification unsafe?
 3. What is SSRF and why does user-controlled URL fetching need controls?
+
+
+## 13. Worked execution trace: bounded retry with backoff
+
+~~~python
+import random
+import time
+
+
+class TemporaryFailure(Exception):
+    pass
+
+
+def retry_idempotent(operation, attempts=4, base_delay=0.1, max_delay=2.0):
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except TemporaryFailure:
+            if attempt == attempts - 1:
+                raise
+
+            ceiling = min(max_delay, base_delay * (2 ** attempt))
+            time.sleep(random.uniform(0, ceiling))
+
+
+attempts_seen = 0
+
+
+def sometimes_unavailable():
+    global attempts_seen
+    attempts_seen += 1
+    if attempts_seen < 3:
+        raise TemporaryFailure("try again")
+    return "ok"
+
+
+assert retry_idempotent(sometimes_unavailable) == "ok"
+~~~
+
+**Why this works:** transient failures may disappear, but immediate synchronized retries can overload an unhealthy service. Exponential backoff increases the wait window after each failure; jitter randomizes the actual delay so many clients are less likely to retry at the same instant.
+
+**Execution trace**
+- Attempt 1 fails; delay is randomly chosen from 0 to 0.1 seconds.
+- Attempt 2 fails; delay is randomly chosen from 0 to 0.2 seconds.
+- Attempt 3 succeeds; the result is returned immediately.
+- If the final attempt fails, the exception is re-raised rather than hidden.
+
+**Safety contract:** this helper is appropriate only when retrying the operation is safe—typically an idempotent operation or one protected by a server-enforced idempotency key. Do not wrap arbitrary payment/order creation calls in this helper without such a contract.
+
+**Production gaps to address:** classify more than one transient exception when appropriate, respect Retry-After, add an overall deadline, make the clock/sleeper injectable for deterministic tests, and emit structured attempt metrics without logging secrets. This example intentionally retries only the custom exception.
+
+**Complexity:** with A attempts, the operation can execute at most A times. The waiting time is bounded by the configured delay cap per retry, but the operation's own duration must also be constrained by timeouts/deadlines.

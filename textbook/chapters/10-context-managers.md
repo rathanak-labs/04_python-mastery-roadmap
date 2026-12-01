@@ -131,7 +131,7 @@ The protocol adds method calls around the body, generally negligible compared wi
 - [contextlib](https://docs.python.org/3/library/contextlib.html)
 - [PEP 343: The with statement](https://peps.python.org/pep-0343/)
 
-## 13. Line-by-line worked lab: guarantee cleanup
+## 12. Line-by-line worked lab: guarantee cleanup
 
 ~~~python
 from contextlib import contextmanager
@@ -174,3 +174,58 @@ Expected output is acquire, resource, release. Use this pattern for scoped setup
 1. Why keep lock scope short?
 2. What belongs before and after yield in a contextmanager generator?
 3. Why should suppression of exceptions be rare and deliberate?
+
+
+## 13. Worked execution trace: exception-aware context cleanup
+
+~~~python
+class AuditScope:
+    def __enter__(self):
+        print("begin")
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type is None:
+            print("commit")
+        else:
+            print("rollback", exc_type.__name__)
+        return False
+
+
+with AuditScope():
+    print("work")
+
+try:
+    with AuditScope():
+        print("work")
+        raise ValueError("bad input")
+except ValueError:
+    print("handled outside")
+~~~
+
+**Expected output**
+
+~~~text
+begin
+work
+commit
+begin
+work
+rollback ValueError
+handled outside
+~~~
+
+**Execution reasoning**
+1. Entering the first block calls `__enter__`; the returned object is bound if an `as` target is present.
+2. The body completes normally, so `__exit__` receives three `None` values.
+3. The manager records the successful path.
+4. In the second block, the body raises `ValueError`.
+5. Python calls `__exit__` with the exception type, exception instance, and traceback.
+6. The manager performs rollback-style cleanup and returns `False`.
+7. Because the result is falsey, the original exception continues propagating and is caught by the outer handler.
+
+**Contract warning:** this example illustrates protocol flow; it is not a database transaction implementation. Real database libraries define their own commit/rollback behavior and connection ownership. Follow the library documentation.
+
+**Suppression experiment:** change the final `return False` to `return True`. Predict whether the outer `except` executes. Then explain why silently suppressing an unexpected exception can make application state difficult to diagnose.
+
+**Best practice:** cleanup should not hide the original failure. If cleanup itself can fail, decide how to report both failures and test that behavior explicitly.

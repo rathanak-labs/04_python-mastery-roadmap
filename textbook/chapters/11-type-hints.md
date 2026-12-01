@@ -156,3 +156,36 @@ A class need not inherit Sender to satisfy it structurally. Runtime hints do not
 1. When is Sequence preferable to list?
 2. What does Any do to static checking?
 3. Why is a Protocol not a JSON schema validator?
+
+
+## 14. Worked execution trace: annotations are metadata, not runtime guards
+
+~~~python
+def repeat_text(value: str, times: int) -> str:
+    return value * times
+
+
+print(repeat_text("ha", 3))
+print(repeat_text.__annotations__)
+print(repeat_text("ha", "three"))
+~~~
+
+The first call returns `hahaha`. The annotations are available as function metadata, but Python does not automatically enforce them. The third call reaches the multiplication operation with a string multiplier and raises a `TypeError`; that failure comes from the operation, not from annotation checking.
+
+**Inspecting the contract**
+
+~~~python
+assert repeat_text.__annotations__["value"] is str
+assert repeat_text.__annotations__["times"] is int
+assert repeat_text.__annotations__["return"] is str
+~~~
+
+**Execution model**
+1. Executing `def` creates a function object and associates annotation metadata with it.
+2. Calling the function binds arguments to parameter names.
+3. The interpreter executes the function body without automatically invoking a static type checker.
+4. A separate tool such as mypy or Pyright can analyze the source and report that the third call violates the declared contract.
+
+**Boundary rule:** annotations help developers reason about trusted program code. They do not validate JSON, HTTP payloads, environment variables, or database values. Parse and validate external data before treating it as a domain object.
+
+**Practice extension:** run a static checker on the example, observe the diagnostic, then add a runtime validation function for untrusted input. Explain why the static check and runtime check protect different boundaries.

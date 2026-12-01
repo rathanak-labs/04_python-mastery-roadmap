@@ -139,7 +139,7 @@ Decorator overhead adds a function call and wrapper logic; measure if the path i
 - [functools.wraps](https://docs.python.org/3/library/functools.html#functools.wraps)
 - [PEP 612: ParamSpec](https://peps.python.org/pep-0612/)
 
-## 13. Line-by-line worked lab: preserve callable metadata
+## 11. Line-by-line worked lab: preserve callable metadata
 
 ~~~python
 from functools import wraps
@@ -185,3 +185,84 @@ If the wrapper omitted return result, multiply would return None. The wrapper cl
 1. Why should a wrapper return the original function's result?
 2. What is the order when two decorators are stacked?
 3. What must a decorator consider when wrapping an async function?
+
+
+## 12. Worked execution trace: decorator application order
+
+~~~python
+def mark(label):
+    print("apply", label)
+
+    def decorate(func):
+        print("decorate", label, func.__name__)
+
+        def wrapper():
+            print("run", label)
+            return func()
+
+        return wrapper
+
+    return decorate
+
+
+@mark("outer")
+@mark("inner")
+def task():
+    print("task")
+
+
+task()
+~~~
+
+**Expected output**
+
+~~~text
+apply outer
+apply inner
+decorate inner task
+decorate outer wrapper
+run outer
+run inner
+task
+~~~
+
+**Reasoning:** decorator expressions are evaluated when the function definition executes. The lower decorator is applied first to the original function; the upper decorator then receives the result. At call time, the outer wrapper runs before it delegates to the inner wrapper.
+
+The stacked syntax:
+
+~~~python
+@outer
+@inner
+def task():
+    ...
+~~~
+
+means:
+
+~~~python
+def task():
+    ...
+
+task = outer(inner(task))
+~~~
+
+**Execution diagram**
+
+~~~text
+task name
+   |
+   v
+outer wrapper
+   |
+   v
+inner wrapper
+   |
+   v
+original function
+~~~
+
+Each wrapper introduces another call layer and may retain references through closure cells. This is useful for composing logging, authorization, and metrics, but order matters when decorators transform arguments, results, or exceptions.
+
+**Design exercise:** create two decorators, one that converts a result to uppercase and another that adds brackets. Stack them in both orders and predict the different results. Write a test for each order.
+
+**Typing note:** for decorators intended for typed public APIs, use `ParamSpec` and `TypeVar` to preserve the relationship between the wrapped callable's parameters and return type. Metadata copying with `wraps` is helpful, but it does not by itself preserve static type information.
