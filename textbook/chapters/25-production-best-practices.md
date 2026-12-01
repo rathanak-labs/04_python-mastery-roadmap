@@ -264,9 +264,13 @@ logger = logging.getLogger("inventory")
 def handle_request(request_id: str, sku: str) -> None:
     adapter = logging.LoggerAdapter(
         logger,
-        {"request_id": request_id, "operation": "lookup_inventory"},
+        {
+            "request_id": request_id,
+            "operation": "lookup_inventory",
+            "sku": sku,
+        },
     )
-    adapter.info("request accepted", extra={"sku": sku})
+    adapter.info("request accepted")
 ~~~
 
 LoggerAdapter attaches contextual fields to log records. The default formatter may not display arbitrary fields; configure a formatter or structured logging handler that serializes the approved fields. Treat sku as potentially sensitive in some domains and apply the application's data classification policy. Never log credentials, bearer tokens, session cookies, private keys, or full request bodies by default.
