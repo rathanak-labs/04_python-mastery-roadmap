@@ -22,6 +22,8 @@ print(first, second)
 
 # Construction, descriptors, methods, and cooperative MRO regression examples.
 class ConstructionTrace:
+    events: list[str]
+
     def __new__(cls, value: int):
         instance = super().__new__(cls)
         instance.events = ["new"]
