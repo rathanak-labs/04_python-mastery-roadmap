@@ -1,4 +1,5 @@
 from collections import deque
+from heapq import heappop, heappush
 
 
 def breadth_first_search(graph, start):
@@ -21,11 +22,6 @@ assert breadth_first_search(graph, "A") == ["A", "B", "C", "D"]
 
 
 # Additional examples: stacks, monotonic stacks, DFS, heaps, Dijkstra, and union-find.
-
-from heapq import heappop, heappush
-from typing import TypeVar
-
-T = TypeVar("T")
 
 
 def next_greater_values(values: list[int]) -> list[int | None]:
