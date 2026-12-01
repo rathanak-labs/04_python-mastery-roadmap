@@ -1,7 +1,7 @@
 """Demonstrate imports and a safe executable module entry point."""
 
-from pathlib import Path
 import json
+from pathlib import Path
 
 
 def load_json(path: Path) -> dict:
