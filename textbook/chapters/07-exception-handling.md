@@ -192,3 +192,75 @@ The exception path is not the normal result path. Catch InvalidQuantity at the C
 1. Why can returning from finally hide an exception?
 2. Where should an application log an unexpected failure?
 3. When is None a better result than an exception?
+
+
+## 12. Worked execution trace: exception propagation and chaining
+
+~~~python
+class UserFacingError(Exception):
+    pass
+
+
+def load_port():
+    raw = "not-a-port"
+    try:
+        return int(raw)
+    except ValueError as exc:
+        raise UserFacingError("configuration contains an invalid port") from exc
+
+
+def start_service():
+    return load_port()
+
+
+try:
+    start_service()
+except UserFacingError as exc:
+    print(type(exc).__name__)
+    print(type(exc.__cause__).__name__)
+~~~ 
+
+**Why this works:** exceptions are control-flow objects. When `int(raw)` cannot convert the string, it raises `ValueError`. The handler translates that lower-level error into an application-level exception while preserving the original cause. The new exception propagates through `start_service` until the matching handler catches it.
+
+**Execution trace**
+
+~~~text
+try block in module
+  |
+start_service()
+  |
+load_port()
+  |
+int("not-a-port")
+  |
+ValueError raised
+  |
+except ValueError as exc
+  |
+raise UserFacingError(...) from exc
+  |
+load_port frame unwinds
+  |
+start_service frame unwinds
+  |
+module-level except UserFacingError catches it
+~~~
+
+**Important details**
+1. `except ValueError as exc` binds the raised exception object to the local name `exc`.
+2. `raise UserFacingError(...)` creates and raises a new exception object.
+3. `from exc` sets the explicit cause, exposed as `__cause__`.
+4. The original error remains available for diagnostics rather than being discarded.
+5. The outer handler catches the domain exception because its type matches.
+
+**Why not catch every exception?** A broad handler can accidentally convert programming defects such as `AttributeError` into a misleading configuration error. Catch only failures you can interpret and handle.
+
+## 13. Error handling decision guide
+Use the following decision process:
+- Is the condition a normal alternative outcome? Prefer a return value or explicit branch.
+- Is the input invalid at the boundary? Validate it and provide a clear error.
+- Did a lower-level operation fail in a way the current layer understands? Translate it with exception chaining.
+- Can this layer recover safely? Recover here; otherwise let the exception propagate.
+- Is this the process or request boundary? Log unexpected failures once, with context, and return a safe external response.
+
+**Testing extension:** use `pytest.raises(UserFacingError)` to assert the public exception contract. Also inspect `exc.value.__cause__` to ensure the original `ValueError` remains attached. Avoid asserting full traceback text because it is often brittle across versions and environments.
