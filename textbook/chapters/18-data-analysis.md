@@ -119,7 +119,7 @@ Use NumPy for numerical arrays and pandas for labeled tabular workflows. Use SQL
 - [pandas GroupBy](https://pandas.pydata.org/docs/user_guide/groupby.html)
 - [pandas missing data](https://pandas.pydata.org/docs/user_guide/missing_data.html)
 
-## 13. Line-by-line worked lab: split-apply-combine in pandas
+## 12. Line-by-line worked lab: split-apply-combine in pandas
 
 ~~~python
 import pandas as pd
@@ -159,7 +159,7 @@ Check row counts, missing data, and key uniqueness before grouping or joining. T
 2. Why is pd.NA ambiguous in a boolean context?
 3. What checks should happen before analysis?
 
-## 14. Production-oriented worked lab: validate a dimension join
+## 13. Production-oriented worked lab: validate a dimension join
 
 A correct-looking aggregate can still be wrong when a join duplicates fact rows. Validate the relationship before trusting totals.
 
