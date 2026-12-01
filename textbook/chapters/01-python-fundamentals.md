@@ -254,3 +254,130 @@ The language-level behavior is that assignment binds names, function arguments p
 - Put a list inside another list and use `.copy()`. The outer list is new, but the nested list reference is shared: this is a shallow copy.
 
 **Checkpoint:** Explain why `result` still refers to the first list after `original` is rebound. If you can draw the two diagrams without looking, you understand the key reference model.
+
+## 12. Name lookup: namespaces, scope, and LEGB
+
+A namespace is a mapping between names and objects. A module has a global namespace; a function call has local execution state; built-ins provide names such as `len` and `print`. Python resolves an unqualified name using the LEGB rule:
+
+1. **Local** — the current function's local scope.
+2. **Enclosing** — scopes of enclosing functions, from nearest outward.
+3. **Global** — the current module's global namespace.
+4. **Built-in** — the built-in namespace.
+
+This rule explains why a name can refer to different objects in different functions. It also explains why assigning to a name inside a function normally makes that name local to the function unless `global` or `nonlocal` changes the binding rule.
+
+~~~python
+message = "module"
+
+def make_greeter():
+    greeting = "hello"
+
+    def greet(name):
+        return f"{greeting}, {name} — {message}"
+
+    return greet
+
+
+say_hello = make_greeter()
+print(say_hello("Ada"))
+~~~
+
+**Execution trace**
+
+1. The module binds `message` to the string `"module"`.
+2. Executing the `def make_greeter` statement creates a function object and binds its name; the body waits until a call.
+3. Calling `make_greeter()` creates a function-call execution context and binds the local name `greeting`.
+4. Defining `greet` creates a nested function. Its code refers to `greeting` from the enclosing scope and `message` from the module scope.
+5. Returning `greet` lets the nested function outlive the call that created it. The closure retains access to the enclosing binding it needs.
+6. Calling `say_hello("Ada")` resolves `greeting` through the enclosing scope and `message` through the global scope.
+
+The output is `hello, Ada — module`. A closure retains access to bindings, not a frozen textual copy of the source variable. The details of closure cells are implementation-oriented; the observable lexical-scope behavior is part of Python's language semantics. Chapter 03 develops functions and closures in more depth.
+
+## 13. CPython inspection lab: bytecode, frames, and memory
+
+Python the language does not require a particular bytecode format, object allocator, or stack/heap layout. The following tools are useful for learning **CPython**, but their output and implementation details can vary by Python version and implementation.
+
+~~~python
+import dis
+
+def total_with_tax(price, rate):
+    return price * (1 + rate)
+
+print(total_with_tax(100, 0.08))
+dis.dis(total_with_tax)
+~~~
+
+**What happens**
+
+- Python parses and compiles the function body into a code object when the `def` statement is executed.
+- The function object refers to that code object and carries function-level metadata such as its globals and defaults.
+- Calling the function creates an execution frame with the arguments bound to local names.
+- The interpreter evaluates the operations and returns the resulting value.
+- `dis.dis()` displays a disassembly of the code object's bytecode. The exact instructions, offsets, and adaptive-specialization details can change between CPython releases; learn the concepts, not a memorized listing.
+
+### Names, frames, and the stack/heap analogy
+
+~~~text
+module namespace                 function call frame
+----------------                 -------------------
+total_with_tax ──> function      price ──> argument object
+                                  rate  ──> argument object
+                                      |
+                                      v
+                              evaluation of expressions
+                                      |
+                                      v
+                                  return value
+
+managed object storage (conceptual)
+------------------------------------
+function object, code object, strings, numbers, lists, ...
+~~~
+
+In C, programmers often reason directly about automatic storage, pointers, and heap allocation. In Python, the language-level model is names referring to objects. In CPython, execution frames and an interpreter evaluation stack are involved, and objects are managed by the runtime. Do not assume that a Python local variable is a C-style stack slot or that every implementation uses CPython's exact layout. The diagram is a reasoning aid, not a physical memory map.
+
+### Reference counting and cyclic garbage collection
+
+CPython primarily uses reference counting: when an object's reference count reaches zero, it can usually be reclaimed promptly. Reference counting alone cannot reclaim an unreachable cycle such as two objects that refer to each other. The cyclic garbage collector supplements reference counting for supported container cycles.
+
+~~~python
+left = []
+right = [left]
+left.append(right)
+
+del left
+del right
+~~~
+
+After the two names are deleted, the two lists can still refer to each other even though the cycle is unreachable from the program's roots. CPython's cyclic collector can detect and reclaim such unreachable cycles. This is an implementation detail: portable Python code should not depend on the exact moment an object is finalized. Use context managers for resources such as files, sockets, and locks because resource lifetime should be explicit.
+
+**Safe inspection guidance**
+
+- Use `dis` to explore bytecode, but do not write application logic that depends on particular opcodes.
+- Use `id(obj)` only as an identity/debugging aid during an object's lifetime; it is not a persistent identifier.
+- Treat `sys.getrefcount()` as a CPython diagnostic, not an exact count of source-level references. Calling it temporarily creates another reference, and implementation details affect the number.
+- Use `tracemalloc` to investigate Python allocation traces and a profiler to investigate performance. Process RSS and Python-managed allocations are different measurements.
+
+## 14. Debugging checklist: predict before running
+
+When two variables appear to change together, ask these questions in order:
+
+1. Are the names bound to the same object? Compare identity with `is` for diagnosis; use `==` when comparing values.
+2. Did the code mutate the object, or rebind one name?
+3. Is the object mutable? A list can change in place; a string cannot.
+4. Is a shallow copy sufficient, or are nested mutable objects still shared?
+5. Which namespace supplies the name at this line?
+6. Is the claim a Python language guarantee or a CPython implementation detail?
+
+**Additional practice**
+
+- Draw the namespace and object-reference diagram before and after `first = second`, `first.append(...)`, and `first = []`.
+- Run the bytecode inspection lab on Python 3.11 and a later CPython release. Compare concepts, not exact instruction names.
+- Explain why a context manager is a better resource-lifetime tool than waiting for garbage collection to close a file.
+
+**Additional flashcards**
+
+- Q: What does LEGB describe? A: The order used to resolve an unqualified name.
+- Q: What does a closure retain? A: Access to bindings in an enclosing lexical scope.
+- Q: Is CPython bytecode a Python language guarantee? A: No; it is implementation- and version-specific.
+- Q: Why is reference counting not sufficient for every object graph? A: Unreachable reference cycles can keep one another's counts above zero.
