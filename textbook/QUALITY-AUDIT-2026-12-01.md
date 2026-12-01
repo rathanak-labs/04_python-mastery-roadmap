@@ -221,3 +221,22 @@ No additional confirmed correctness defects requiring edits were identified in C
 ### Scope limitation
 
 This is a targeted review of representative explanations and worked examples. It does not constitute a full reproducibility study across every optional dependency version, dataset, database engine, or web deployment configuration.
+## Eighth pass: deep technical review of Chapters 21–25
+
+### Review scope
+
+Manually reviewed Chapters 21–25 for pattern semantics, performance-analysis claims, CPython implementation qualifications, dependency direction, data/transaction boundaries, and production operations/security guidance.
+
+### Findings
+
+No confirmed Python-language or algorithmic correctness defect requiring a source edit was identified in this group. The following points were checked:
+
+- Chapter 21: callable-based Strategy, Protocol-based repository contracts, Adapter boundaries, and explicit caveats around floating-point currency conversion.
+- Chapter 22: list versus set duplicate detection, amortized/average-case assumptions, benchmark setup fairness, profiling versus benchmarking, and Python-allocation versus process-memory measurements.
+- Chapter 23: language guarantees versus CPython/version details, code/function/frame distinctions, LEGB and closure cells, reference counting plus cyclic GC, allocator/RSS behavior, and GIL/free-threaded build qualifications.
+- Chapter 24: dependency direction, ports/adapters, modular monolith trade-offs, transaction boundaries, outbox/idempotent-consumer/saga roles, and ADR structure.
+- Chapter 25: typed configuration parsing, secret redaction, LoggerAdapter context, logs/metrics/traces cardinality, safe subprocess argument lists, migration compatibility, health/readiness, shutdown, backups, RPO/RTO, and incident runbooks.
+
+### Scope limitation
+
+This is a focused manual review, not a deployment exercise or a complete security audit. Production examples still require adaptation to the actual operating system, database, framework, secret manager, deployment platform, threat model, and service-level objectives. The repository's automated tests validate the supported checks but cannot prove operational readiness.
