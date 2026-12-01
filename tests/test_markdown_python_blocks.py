@@ -3,8 +3,8 @@
 import ast
 import re
 import unittest
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 
 ROOT = Path(__file__).resolve().parents[1]
