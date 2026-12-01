@@ -209,3 +209,225 @@ Execution walkthrough:
 
 In a real pipeline, log rejected records with their source identifiers and define whether the batch should fail or quarantine those records. Do not silently drop unmatched rows. This example requires pandas.
 
+
+
+## 14. The NumPy array model: shape, dtype, strides, and buffer
+
+An ndarray is not simply a Python list with faster syntax. It is an object describing a multidimensional view over a data buffer. Important metadata includes:
+
+- **dtype:** how each element is represented and interpreted (for example, 64-bit floating point or 32-bit integer).
+- **shape:** the number of elements along each axis.
+- **strides:** the byte step used to move along each axis.
+- **data buffer:** the underlying memory containing element bytes.
+
+For a C-contiguous two-dimensional array with shape `(rows, columns)`, moving one column typically advances by one element's byte width; moving one row advances by `columns * itemsize` bytes. This is a common layout, not a requirement for every ndarray. Transposes and slices can have different strides without moving the data.
+
+```text
+ndarray object
+  ├── dtype: float64
+  ├── shape: (2, 3)
+  ├── strides: (24, 8) bytes   # example C-contiguous layout
+  └── data buffer
+       [ 1.0 ][ 2.0 ][ 3.0 ][ 4.0 ][ 5.0 ][ 6.0 ]
+```
+
+A Python list stores references to Python objects; a numeric NumPy array stores values in a typed buffer. This reduces per-element object overhead and allows native loops to process contiguous memory efficiently. Object-dtype arrays are an important exception: they store references to Python objects and do not have the same numeric representation/performance characteristics.
+
+Inspect `array.dtype`, `array.shape`, `array.ndim`, `array.itemsize`, `array.nbytes`, and `array.strides` instead of guessing the layout.
+
+## 15. Indexing, views, copies, and mutation
+
+Basic slicing usually creates a view for ndarray data. The view has its own array metadata but shares the underlying buffer. Advanced indexing (for example, an integer index array or boolean mask) returns a copy in standard NumPy indexing semantics.
+
+```python
+import numpy as np
+
+original = np.arange(6)
+view = original[1:4]
+view[0] = 99
+assert original[1] == 99
+
+selected = original[[1, 3]]
+selected[0] = -1
+assert original[1] == 99
+```
+
+The first mutation is visible through `original` because `view` aliases the same data. The second is not because advanced indexing created independent storage. Use `np.shares_memory(a, b)` when aliasing matters. Use `copy()` to request independent storage; avoid copying large arrays without a reason.
+
+This is an ownership problem as much as a speed problem: a function that mutates a view can unexpectedly mutate its caller's data. Document whether a function mutates input, returns a view, or returns an independent result.
+
+## 16. Broadcasting and vectorization: what happens and what does not
+
+Broadcasting compares shapes from the rightmost axis toward the left. Two dimensions are compatible when they are equal or at least one is 1. Missing leading dimensions are treated as 1. The conceptual expansion does not usually allocate a repeated copy of the smaller input, but the result of an operation is still materialized unless the operation is designed otherwise.
+
+Example: an array shaped `(3, 1)` plus an array shaped `(1, 4)` produces a result shaped `(3, 4)`.
+
+```text
+A (3 × 1)          B (1 × 4)          result (3 × 4)
+[ 1 ]              [ 10 20 30 40 ]    [ 11 21 31 41 ]
+[ 2 ]       +                          [ 12 22 32 42 ]
+[ 3 ]                                  [ 13 23 33 43 ]
+```
+
+Vectorization moves iteration out of Python-level loops into array operations, often using optimized native kernels. It does not mean every expression is free: intermediate arrays consume memory, dtype conversions cost time, and some operations are memory-bandwidth bound. For large expressions, measure peak memory and consider in-place operations or chunking where safe.
+
+## 17. Dtypes, numeric correctness, and missing values
+
+Dtypes affect memory use, representable range, precision, and operation semantics. Integer overflow can occur in fixed-width integer dtypes; floating-point values approximate many real numbers and are subject to rounding. Do not use binary floating point for exact decimal money calculations without a deliberate representation strategy. Integer minor units (such as cents) or Python's Decimal may be more appropriate depending on the problem.
+
+Mixed input values can cause NumPy to choose a wider or less specific dtype. Inspect the result rather than assuming it. Convert deliberately with `astype`, understanding that conversion can allocate a new array and can lose information.
+
+Missing data is not one universal representation:
+- NumPy floating arrays often use `np.nan`.
+- pandas uses dtype-dependent sentinels, including `pd.NA`, `NaT`, and `np.nan`.
+- Nullable pandas dtypes can preserve integer/boolean semantics while representing missingness.
+
+Use `isna()` / `notna()` to test missingness. Do not compare missing values with equality as a general missingness test. `pd.NA` uses three-valued logic: an expression can remain unknown, and converting that unknown directly to bool raises an error. Decide whether to drop, impute, retain, or flag missing values based on the meaning of the field and the analysis question.
+
+## 18. pandas indexing and label alignment
+
+A Series has both values and an index. A DataFrame has row and column labels. Label-aware operations are powerful, but they differ from purely positional operations.
+
+- `loc` selects by label.
+- `iloc` selects by integer position.
+- `at` and `iat` are scalar accessors.
+- Boolean Series are aligned by index labels in relevant operations.
+
+Avoid chained indexing such as `frame[mask]["amount"] = value`. It makes mutation semantics unclear and can produce warnings or fail to update the intended object. Prefer one explicit assignment, for example `frame.loc[mask, "amount"] = value`. When you want a separate working table, call `copy()` and make that ownership decision visible.
+
+## 19. GroupBy: aggregation, transformation, and filtration
+
+GroupBy is split-apply-combine:
+1. split rows into groups according to one or more keys;
+2. apply an operation to each group;
+3. combine the group results.
+
+The three common operation families answer different questions:
+- **Aggregation:** one or more summary rows per group (sum, mean, count, min/max).
+- **Transformation:** values aligned back to the original rows (for example, each row's deviation from its group mean).
+- **Filtration:** keep or remove whole groups according to a group-level condition.
+
+Prefer built-in reductions over a Python callback when the operation is already supported. Built-ins can use optimized implementations and communicate intent more clearly. Specify whether null group keys should be included, and be aware that categorical group behavior and defaults can vary with pandas versions; set options explicitly when reproducibility matters.
+
+## 20. Merge, join, and concat: cardinality is a correctness property
+
+A merge is a relational operation. Before joining, identify the grain of each table and the intended relationship:
+- one-to-one;
+- one-to-many;
+- many-to-one;
+- many-to-many.
+
+A duplicate key on both sides can multiply matching rows. This changes sums and counts even though the resulting table looks plausible. Use `validate="one_to_one"`, `validate="many_to_one"`, or the appropriate supported relationship to enforce expectations. Use `indicator=True` to inspect matched and unmatched records. Assert expected row counts and uniqueness invariants where applicable.
+
+A left join preserves left-side rows but may create missing values for unmatched right-side columns. An inner join discards unmatched rows. Neither is automatically correct; choose according to the business meaning and report the number of unmatched records.
+
+Use `concat` to stack or align objects along an axis; it is not a replacement for a relational merge. Check index behavior and duplicates when concatenating.
+
+## 21. Time series, dates, and time zones
+
+Time-series analysis requires a clear definition of time:
+- Is the source timestamp UTC or local wall time?
+- Does the value include a timezone offset?
+- What calendar defines a month, week, or business day?
+- How should daylight-saving transitions be treated?
+
+Parse timestamps explicitly and localize/convert time zones intentionally. A naive datetime does not identify an unambiguous instant. Convert to UTC for storage/interchange when appropriate, then convert to the reporting timezone for calendar grouping. Resampling requires a datetime-like index or an explicit datetime column; define the interval, label/closed side, and missing-period policy.
+
+Do not interpret a timestamp string as UTC merely because it looks ISO-like. Preserve source timezone metadata and document assumptions.
+
+## 22. Data ingestion, schema drift, and chunking
+
+A reliable ingestion pipeline validates the input boundary:
+1. record source, retrieval time, and file checksum/identifier where practical;
+2. define expected columns and dtypes;
+3. parse dates and numeric values explicitly;
+4. reject or quarantine malformed records with reasons;
+5. check duplicate keys and required fields;
+6. compare input/output row counts;
+7. record cleaning decisions and package versions.
+
+CSV has weak type information. Values such as empty strings, "NA", identifiers with leading zeros, and locale-formatted numbers need explicit parsing rules. Avoid letting a parser infer an identifier as a number if leading zeros are meaningful.
+
+For datasets larger than memory, read selected columns and process in chunks. Chunk processing is straightforward for row-wise filters and mergeable aggregations (count, sum, min/max); exact medians, global deduplication, and joins may require state or external storage. Chunking is not automatically a solution if a single group or intermediate result still grows without bound.
+
+## 23. Reproducibility, testing, and leakage
+
+A reproducible analysis records:
+- input data provenance and version;
+- Python and library versions;
+- transformations and validation rules;
+- timezone, unit, currency, and missing-value policies;
+- random seeds where randomness is used;
+- output schema and report generation steps.
+
+Test transformations with small hand-computable fixtures, boundary cases, missing values, duplicate keys, and empty inputs. Assert schema and invariants, not just a final total. For predictive workflows, split data before fitting learned preprocessing. Fit imputation, scaling, feature selection, and encoding only on training data; apply the learned transforms to validation/test data. Otherwise information from held-out data leaks into training and makes evaluation optimistic.
+
+A notebook is useful for exploration, but move stable logic into importable functions and test it. Keep execution order deterministic and avoid hidden state in notebook globals.
+
+## 24. Memory and execution trace for a vectorized calculation
+
+Consider `net = (prices * quantities) * (1 - discount)`:
+1. Python resolves the names and calls NumPy's array operations.
+2. NumPy checks shapes and dtypes for the first multiplication.
+3. It allocates a result buffer for element-wise products in the ordinary non-in-place expression.
+4. The second operation broadcasts the scalar discount and computes another result.
+5. The name `net` is bound to the final ndarray object.
+6. Temporary arrays become eligible for release when no references remain; exact allocator reuse is an implementation detail.
+
+For large arrays, two full-size temporaries can dominate memory. A carefully chosen `out=` operation may reuse a buffer, but in-place mutation changes ownership expectations and may be unsafe if the original input is needed later.
+
+## 25. Performance and complexity
+
+For arrays with (n) elements, a simple element-wise operation is typically (O(n)) time and allocates (O(n)) output storage when producing a new array. Broadcasting can avoid copying the broadcasted input but does not avoid the size of the output. A sort is typically (O(n \log n)) for common sorting algorithms, with details depending on the operation and implementation.
+
+A DataFrame groupby or merge cost depends on key cardinality, sorting/hash strategy, data layout, and memory. Do not promise a single Big-O bound for every pandas operation. Measure realistic data and inspect memory use. Reduce columns early, choose appropriate dtypes, avoid repeated concatenation in loops, and prefer one final concat over repeatedly growing a DataFrame.
+
+## 26. Language and tool comparisons
+
+- **C:** explicit contiguous buffers and loops provide control; NumPy exposes typed buffers and native kernels with Python-level ergonomics.
+- **Java:** primitive arrays and libraries such as dataframe/columnar tools can process data; pandas offers index/label semantics and an interactive scientific ecosystem.
+- **JavaScript:** typed arrays are useful for numeric buffers; general tabular grouping/joining typically requires libraries or database operations.
+- **PHP:** arrays are flexible general-purpose structures; NumPy/pandas provide a specialized numeric and tabular stack in Python.
+
+Use NumPy when numerical array semantics matter, pandas when labeled tabular transformations are valuable, and SQL when the database can efficiently perform filtering, joins, and aggregation close to stored data. Avoid forcing all data into pandas if it exceeds memory or a distributed/columnar engine is more appropriate.
+
+## 27. Practice progression
+
+1. **Beginner:** create arrays, inspect shape/dtype, and calculate a vectorized total.
+2. **Easy:** select rows/columns with loc and iloc; handle missing values with an explicit policy.
+3. **Intermediate:** group sales by region/month and explain aggregation versus transformation.
+4. **Advanced:** validate a many-to-one join, detect unmatched keys, and preserve row-count invariants.
+5. **Interview:** explain views/copies, broadcasting, nullable values, join cardinality, and leakage.
+6. **Real-world project:** build a reproducible data pipeline that ingests CSV files, validates schema, quarantines bad records, joins dimensions, computes time-series summaries, tests invariants, and emits a versioned report.
+
+## 28. Flashcards, mini quiz, and challenge
+
+**Flashcards**
+- Q: What is an ndarray stride? A: The byte offset used to move along an axis.
+- Q: Why can a view mutate its parent? A: Both arrays can reference the same underlying data buffer.
+- Q: Does broadcasting necessarily copy the smaller input? A: Usually not; the operation can use compatible shape/stride metadata.
+- Q: What is join cardinality? A: The expected relationship between key occurrences on both sides of a join.
+- Q: Why validate a merge? A: To prevent duplicated/missing keys from silently changing the analysis.
+- Q: What is data leakage? A: Using information from held-out evaluation data during model fitting or preprocessing.
+
+**Mini quiz**
+1. An array slice is modified and the original changes. What memory relationship explains this?
+2. Why can `a[:, None] + b[None, :]` create a large allocation even though broadcasting avoids copying inputs?
+3. When should you use GroupBy transform rather than aggregate?
+4. What does `validate="many_to_one"` protect against?
+5. Why should imputation be fitted only on training data?
+
+**Challenge**
+Build an auditable sales-analysis pipeline from two CSV files. Define table grain and key constraints; validate schema, units, missingness, duplicate keys, and join cardinality; parse timezone-aware dates; calculate monthly and regional summaries; quarantine invalid rows with reasons; test row-count and total invariants; and write a short report describing assumptions, limitations, package versions, and memory/performance trade-offs.
+
+## Official documentation
+
+- [NumPy ndarray](https://numpy.org/doc/stable/reference/arrays.ndarray.html)
+- [NumPy indexing](https://numpy.org/doc/stable/user/basics.indexing.html)
+- [NumPy data types](https://numpy.org/doc/stable/user/basics.types.html)
+- [NumPy ufuncs](https://numpy.org/doc/stable/user/basics.ufuncs.html)
+- [pandas indexing](https://pandas.pydata.org/docs/user_guide/indexing.html)
+- [pandas merge and join](https://pandas.pydata.org/docs/user_guide/merging.html)
+- [pandas time series](https://pandas.pydata.org/docs/user_guide/timeseries.html)
+- [pandas IO tools](https://pandas.pydata.org/docs/user_guide/io.html)
+- [pandas scaling to large datasets](https://pandas.pydata.org/docs/user_guide/scale.html)
