@@ -118,3 +118,27 @@ Use NumPy for numerical arrays and pandas for labeled tabular workflows. Use SQL
 - [NumPy copies and views](https://numpy.org/doc/stable/user/basics.copies.html)
 - [pandas GroupBy](https://pandas.pydata.org/docs/user_guide/groupby.html)
 - [pandas missing data](https://pandas.pydata.org/docs/user_guide/missing_data.html)
+
+## 13. Line-by-line worked lab: split-apply-combine in pandas
+
+~~~python
+import pandas as pd
+
+sales = pd.DataFrame([
+    {"region": "east", "amount": 10},
+    {"region": "west", "amount": 7},
+    {"region": "east", "amount": 5},
+])
+summary = sales.groupby("region", as_index=False)["amount"].sum()
+print(summary)
+~~~
+
+1. Import pandas using its standard alias.
+2. Construct a DataFrame from records; each dictionary is one row.
+3. groupby("region") partitions rows by region.
+4. ["amount"] selects the measure to aggregate.
+5. sum adds each group's values.
+6. as_index=False keeps region as an ordinary result column instead of making it the index.
+7. print displays the resulting two-row summary.
+
+Check row counts, missing data, and key uniqueness before grouping or joining. This example requires pandas, which is an optional third-party dependency.

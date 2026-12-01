@@ -106,3 +106,27 @@ Use a chart when it reveals a pattern or supports a decision. Use a table when e
 - [Matplotlib figures and axes](https://matplotlib.org/stable/users/explain/figure/index.html)
 - [Seaborn tutorial](https://seaborn.pydata.org/tutorial.html)
 - [Data visualization checklist](https://www.data-to-viz.com/)
+
+## 13. Line-by-line worked lab: build and save a chart
+
+~~~python
+import matplotlib.pyplot as plt
+
+months = ["Jan", "Feb", "Mar"]
+revenue = [12, 15, 14]
+fig, ax = plt.subplots()
+ax.plot(months, revenue, marker="o")
+ax.set(title="Monthly revenue", xlabel="Month", ylabel="Revenue (USD)")
+fig.tight_layout()
+fig.savefig("revenue.png", dpi=150)
+~~~
+
+1. Import Matplotlib's pyplot interface.
+2. Define ordered category labels and numeric values.
+3. subplots creates a Figure and an Axes.
+4. plot adds a line and markers to the Axes.
+5. set applies a title and explicit axis labels/units.
+6. tight_layout adjusts spacing to reduce clipping.
+7. savefig renders the figure to an image file.
+
+A line chart is appropriate because the categories are ordered months. For unrelated categories, use a sorted bar chart. This example requires Matplotlib.

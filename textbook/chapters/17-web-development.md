@@ -136,3 +136,41 @@ Use Flask when you want a small flexible WSGI framework, Django when you need an
 - [FastAPI request body](https://fastapi.tiangolo.com/tutorial/body/)
 - [Django security](https://docs.djangoproject.com/en/5.2/topics/security/)
 - [OWASP API Security Top 10](https://owasp.org/www-project-api-security/)
+
+## 13. Line-by-line worked lab: keep business logic outside HTTP
+
+~~~python
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+app = FastAPI()
+
+class UserInput(BaseModel):
+    email: str
+
+def normalize_email(raw):
+    value = raw.strip().casefold()
+    if "@" not in value:
+        raise ValueError("invalid email")
+    return value
+
+@app.post("/users", status_code=201)
+def create_user(payload: UserInput):
+    try:
+        email = normalize_email(payload.email)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"email": email}
+~~~
+
+1. Import the framework's application/HTTP exception and Pydantic's model base.
+2. Construct the ASGI application object.
+3. Declare the request shape; FastAPI uses the model to parse and validate the body.
+4. Keep domain normalization in a framework-independent function.
+5. strip removes surrounding whitespace; casefold performs Unicode-aware case normalization.
+6. Raise a domain validation error for the invalid input.
+7. The decorator registers the route and documents the success status.
+8. The handler translates the domain error into an HTTP 422 response.
+9. Return a serializable response mapping.
+
+This teaching sample omits persistence and authentication. Add both before treating it as a real user-registration endpoint.

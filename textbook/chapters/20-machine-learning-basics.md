@@ -133,3 +133,33 @@ Use ML when patterns are too complex for transparent rules and enough representa
 - [scikit-learn: model evaluation](https://scikit-learn.org/stable/modules/model_evaluation.html)
 - [scikit-learn: pipelines](https://scikit-learn.org/stable/modules/compose.html)
 - [Google Machine Learning Crash Course](https://developers.google.com/machine-learning/crash-course)
+
+## 13. Line-by-line worked lab: prevent preprocessing leakage
+
+~~~python
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.impute import SimpleImputer
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+
+X_train, X_test, y_train, y_test = train_test_split(
+    features, labels, test_size=0.2, random_state=42, stratify=labels
+)
+model = make_pipeline(
+    SimpleImputer(strategy="median"),
+    StandardScaler(),
+    LogisticRegression(),
+)
+model.fit(X_train, y_train)
+score = model.score(X_test, y_test)
+~~~
+
+1. Split features and labels before fitting any data-dependent preprocessing.
+2. Keep 20% for the final holdout; the fixed random_state makes this split reproducible for the same data/library conditions.
+3. stratify preserves class proportions where feasible.
+4. make_pipeline composes imputation, scaling, and the estimator into one object.
+5. fit learns imputation/scaling parameters and model coefficients from training data only.
+6. score evaluates on held-out examples without fitting on them.
+
+features and labels must be defined from a real dataset. For temporal or grouped observations, choose a time-aware/group-aware split rather than random splitting.

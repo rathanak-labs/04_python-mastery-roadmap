@@ -119,3 +119,34 @@ Use parameterized queries, constraints, explicit transactions, connection poolin
 - [PostgreSQL tutorial: transactions](https://www.postgresql.org/docs/current/tutorial-transactions.html)
 - [Django transaction management](https://docs.djangoproject.com/en/5.2/topics/db/transactions/)
 - [DB-API 2.0, PEP 249](https://peps.python.org/pep-0249/)
+
+## 13. Line-by-line worked lab: atomic stock reservation
+
+~~~python
+import sqlite3
+
+with sqlite3.connect(":memory:") as db:
+    db.execute("CREATE TABLE stock (sku TEXT PRIMARY KEY, quantity INTEGER CHECK(quantity >= 0))")
+    db.execute("INSERT INTO stock VALUES (?, ?)", ("A-1", 5))
+    cursor = db.execute(
+        "UPDATE stock SET quantity = quantity - ? WHERE sku = ? AND quantity >= ?",
+        (2, "A-1", 2),
+    )
+    if cursor.rowcount != 1:
+        raise ValueError("stock unavailable")
+    remaining = db.execute(
+        "SELECT quantity FROM stock WHERE sku = ?", ("A-1",)
+    ).fetchone()[0]
+    assert remaining == 3
+~~~
+
+1. Open an in-memory SQLite database for this isolated example.
+2. Create a table with a primary key and a CHECK constraint preventing negative stock.
+3. Insert a row using placeholders; values are bound separately from SQL syntax.
+4. Execute one conditional UPDATE: decrement only if enough stock remains.
+5. Inspect rowcount to verify exactly one row was updated.
+6. If no row matched, raise a domain failure; the connection context manager rolls back pending work when the exception escapes under its transaction contract.
+7. Query the resulting quantity with a parameterized SELECT.
+8. fetchone returns a row tuple; [0] selects its first column.
+
+For a concurrent production database, confirm the engine's isolation/locking semantics and enforce the invariant transactionally.
