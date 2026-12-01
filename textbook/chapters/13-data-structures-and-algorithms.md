@@ -183,7 +183,7 @@ def shortest_unweighted_path(graph, start, goal):
 9. Append the neighbor and extended path.
 10. Return None if no route exists.
 
-For an adjacency-list graph, traversal is O(V + E). This teaching version copies path lists and can use more than O(V) auxiliary memory; a production version stores parent pointers and reconstructs the path once.
+For an adjacency-list graph, the underlying BFS traversal examines O(V + E) vertices and edges. However, this teaching version copies the complete path with path + [neighbor] each time it enqueues a vertex. A path can contain O(V) vertices, and up to O(V) vertices are enqueued, so path copying can raise worst-case time to O(V + E + V²) and auxiliary space to O(V²). A production version stores parent pointers and reconstructs the path once, restoring O(V + E) traversal time and O(V) auxiliary space.
 ## Study checkpoint
 
 **Key takeaways**
