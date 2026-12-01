@@ -151,3 +151,100 @@ Use a package when related modules need a namespace. A one-file script does not 
 1. Why can a circular import expose a partially initialized module?
 2. Why is a src layout useful?
 3. Why is a virtual environment not a security sandbox?
+
+## 13. Deep worked lab: follow a package import from disk to namespace
+
+This lab demonstrates a small package with a clear dependency direction. It also shows why the `if __name__ == "__main__"` guard matters.
+
+### Project layout
+
+~~~text
+inventory_demo/
+├── pyproject.toml
+└── src/
+    └── inventory_demo/
+        ├── __init__.py
+        ├── pricing.py
+        └── __main__.py
+~~~
+
+### File: `src/inventory_demo/pricing.py`
+
+~~~python
+TAX_RATE = 0.10
+
+
+def total_with_tax(subtotal: float) -> float:
+    if subtotal < 0:
+        raise ValueError("subtotal cannot be negative")
+    return subtotal * (1 + TAX_RATE)
+~~~
+
+### File: `src/inventory_demo/__init__.py`
+
+~~~python
+from .pricing import total_with_tax
+
+__all__ = ["total_with_tax"]
+~~~
+
+### File: `src/inventory_demo/__main__.py`
+
+~~~python
+from . import total_with_tax
+
+
+def main() -> int:
+    print(f"{total_with_tax(100):.2f}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+~~~
+
+### Line-by-line import and execution flow
+
+1. Running `python -m inventory_demo` asks Python to locate the package on its import path and execute its `__main__` module.
+2. Python checks `sys.modules` for the package name. If it is not loaded, the import machinery uses finders and loaders to locate the package.
+3. Python creates a module object and places it in `sys.modules` while initialization proceeds. This early cache entry helps prevent uncontrolled recursive loading, but it means circular imports can encounter a partially initialized module.
+4. The package initializer `__init__.py` executes. Its relative import `from .pricing import total_with_tax` loads the sibling `pricing` module in the package context.
+5. In `pricing.py`, `TAX_RATE = 0.10` binds a module-global name. The `def` statement creates a function object and binds `total_with_tax`; it does not call the function.
+6. Back in `__init__.py`, the imported function is bound in the package namespace. `__all__` documents the intended names for wildcard imports; it does not enforce access control.
+7. Python loads and executes `__main__.py`. Its relative import obtains the function exposed by the package initializer.
+8. The `def main` statement creates a function object. The body waits until `main()` is called.
+9. When executed with `-m`, the module's `__name__` is `"__main__"`, so the guard condition is true.
+10. `main()` calls the pricing function with 100. The function checks the precondition and returns 110.0; the format specifier `:.2f` displays two decimal places.
+11. `SystemExit(0)` terminates the process with success status. Importing the package from another module does not run the guarded CLI call.
+
+### Import map
+
+~~~text
+python -m inventory_demo
+          |
+          v
+inventory_demo.__main__
+          |
+          v
+inventory_demo package
+          |
+          v
+inventory_demo.pricing
+          |
+          v
+total_with_tax function object
+~~~
+
+### Namespaces and caching
+
+Each module has its own global namespace, available through its `__dict__`. The same function object can be reachable through both `inventory_demo.pricing.total_with_tax` and `inventory_demo.total_with_tax`; these are two access paths to one object, not two separately defined functions. `sys.modules` caches module objects by import name, so a normal repeated import reuses the initialized module.
+
+### Common mistakes and design rules
+
+- Do not name an application module after a standard-library module such as `email.py` or `typing.py`; it can shadow the intended module.
+- Do not run `src/inventory_demo/__main__.py` directly. Use an installed package and `python -m inventory_demo` so package-relative imports have context.
+- Do not put network calls or database connections at module top level. Importing should normally define capabilities, not start the application.
+- Keep dependency direction one-way. A pricing module should not import the CLI that calls it.
+- A `src` layout requires the package to be installed (for example, with `python -m pip install -e .`) or its source directory to be deliberately added to the import path.
+
+**Challenge:** add a `discount.py` module and a unit test. Make the CLI depend on the pricing API, but ensure the pricing module never imports the CLI. Explain the module cache and the difference between importing a package and executing it with `-m`.
