@@ -138,3 +138,34 @@ Decorator overhead adds a function call and wrapper logic; measure if the path i
 - [Function definitions and decorators](https://docs.python.org/3/reference/compound_stmts.html#function-definitions)
 - [functools.wraps](https://docs.python.org/3/library/functools.html#functools.wraps)
 - [PEP 612: ParamSpec](https://peps.python.org/pep-0612/)
+
+## 13. Line-by-line worked lab: preserve callable metadata
+
+~~~python
+from functools import wraps
+
+def trace_call(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        print(f"calling {func.__name__}")
+        result = func(*args, **kwargs)
+        return result
+    return wrapper
+
+@trace_call
+def multiply(left, right):
+    return left * right
+
+assert multiply(3, 4) == 12
+~~~
+
+1. Import wraps, which copies useful metadata and records the wrapped callable.
+2. trace_call receives the original function object.
+3. wrapper accepts the original call's positional and keyword arguments.
+4. The print statement adds the cross-cutting trace behavior.
+5. func(...) invokes the original function with the same arguments.
+6. result stores the returned object; the wrapper then returns it unchanged.
+7. trace_call returns wrapper, which becomes the name multiply because of decorator syntax.
+8. The assertion checks that decoration did not alter the return contract.
+
+If the wrapper omitted return result, multiply would return None. The wrapper closure retains func, so the original function remains reachable.

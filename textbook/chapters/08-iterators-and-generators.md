@@ -140,3 +140,28 @@ Use iterables in public APIs when consumers should choose eager or lazy processi
 - [Iterator protocol](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)
 - [Generators](https://docs.python.org/3/reference/expressions.html#yield-expressions)
 - [Python tutorial: generators](https://docs.python.org/3/tutorial/classes.html#generators)
+
+## 13. Line-by-line worked lab: a lazy transformation
+
+~~~python
+def positive_squares(values):
+    for value in values:
+        if value > 0:
+            yield value * value
+
+numbers = range(-2, 4)
+squares = positive_squares(numbers)
+first_two = [next(squares), next(squares)]
+print(first_two)  # [1, 4]
+~~~
+
+1. Calling positive_squares creates a generator object; the body has not run to completion.
+2. range represents the integer sequence without constructing a list.
+3. next(squares) starts/resumes the generator.
+4. for requests values from the range iterator.
+5. The if filters out zero and negative values.
+6. yield computes and emits one square, then suspends the generator frame.
+7. The next next() resumes after the previous yield.
+8. The list contains only two requested outputs; later values remain unprocessed.
+
+The generator retains its local iterator and instruction position while suspended. The pipeline uses O(1) additional state aside from the source and consumer's outputs.

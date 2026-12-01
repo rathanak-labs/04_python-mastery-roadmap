@@ -156,3 +156,26 @@ Use pathlib for filesystem paths, text mode for human-readable encoded data, and
 - [io and text encodings](https://docs.python.org/3/library/io.html)
 - [csv](https://docs.python.org/3/library/csv.html)
 - [json](https://docs.python.org/3/library/json.html)
+
+## 13. Line-by-line worked lab: streaming a text file
+
+~~~python
+from pathlib import Path
+
+path = Path("events.log")
+with path.open(encoding="utf-8") as stream:
+    for line_number, line in enumerate(stream, start=1):
+        if "ERROR" in line:
+            print(line_number, line.rstrip())
+~~~
+
+1. Import Path, a filesystem path abstraction.
+2. Construct a relative path. It is resolved against the current working directory.
+3. open the file in text-read mode and decode bytes as UTF-8.
+4. The with statement owns the stream lifetime; the file closes after the block even if its body raises.
+5. Iterating the stream reads one line at a time instead of loading the whole file.
+6. enumerate pairs each line with a one-based line number.
+7. The membership test searches the current line.
+8. rstrip removes trailing whitespace/newline characters before printing.
+
+**Memory:** the stream buffer and current line are retained during iteration; no list of every line is constructed. Time is O(n) in bytes read; extra memory is bounded by buffering and the largest line.

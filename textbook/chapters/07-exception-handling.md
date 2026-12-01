@@ -147,3 +147,32 @@ Use exceptions when an operation cannot fulfill its contract; use ordinary retur
 - [Errors and exceptions tutorial](https://docs.python.org/3/tutorial/errors.html)
 - [Built-in exceptions](https://docs.python.org/3/library/exceptions.html)
 - [The raise statement](https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement)
+
+## 13. Line-by-line worked lab: validate and translate an error
+
+~~~python
+class InvalidQuantity(ValueError):
+    pass
+
+def parse_quantity(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise InvalidQuantity("quantity must be an integer") from exc
+    if value <= 0:
+        raise InvalidQuantity("quantity must be positive")
+    return value
+
+assert parse_quantity("4") == 4
+~~~
+
+1. Define a domain-specific exception that remains a ValueError subtype.
+2. Define a function whose input and return annotations describe the intended contract.
+3. Enter the try block and attempt integer conversion.
+4. If conversion fails, bind the original exception to exc.
+5. Raise a clearer domain exception and preserve the cause with from exc.
+6. If conversion succeeds, check the domain invariant that quantity must be positive.
+7. Return the validated integer.
+8. The assertion checks the success path; add tests for "abc", "0", and "-1".
+
+The exception path is not the normal result path. Catch InvalidQuantity at the CLI/API boundary where a useful message or HTTP response can be produced.

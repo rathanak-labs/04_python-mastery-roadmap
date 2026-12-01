@@ -130,3 +130,31 @@ The protocol adds method calls around the body, generally negligible compared wi
 - [The with statement](https://docs.python.org/3/reference/compound_stmts.html#the-with-statement)
 - [contextlib](https://docs.python.org/3/library/contextlib.html)
 - [PEP 343: The with statement](https://peps.python.org/pep-0343/)
+
+## 13. Line-by-line worked lab: guarantee cleanup
+
+~~~python
+from contextlib import contextmanager
+
+@contextmanager
+def managed_resource():
+    print("acquire")
+    try:
+        yield "resource"
+    finally:
+        print("release")
+
+with managed_resource() as resource:
+    print(resource)
+~~~
+
+1. contextmanager adapts a generator function into a context manager.
+2. Calling managed_resource creates the manager object.
+3. Entering with starts the generator and runs setup until yield.
+4. The yielded string becomes the value bound to resource.
+5. The body uses the resource.
+6. On leaving the block, the generator resumes after yield.
+7. finally executes cleanup, even if the with body raised.
+8. Any exception from the body is re-raised unless the manager deliberately suppresses it.
+
+Expected output is acquire, resource, release. Use this pattern for scoped setup/cleanup; for a real resource, ensure the cleanup action itself is reliable and does not hide the original exception.
