@@ -191,7 +191,7 @@ else:
 
 
 # Any is intentionally confined to a dynamic boundary demonstration.
-def dynamic_upper(value: Any) -> str:
+def dynamic_upper(value: Any) -> Any:
     return value.upper()
 
 
