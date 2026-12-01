@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 """Syntax-check Python examples embedded in the textbook Markdown."""
 
 import ast
