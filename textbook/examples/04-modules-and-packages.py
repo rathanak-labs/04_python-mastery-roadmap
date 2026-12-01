@@ -1,6 +1,9 @@
 """Demonstrate imports and a safe executable module entry point."""
 
+import importlib
 import json
+import sys
+import tempfile
 from pathlib import Path
 
 
@@ -30,9 +33,6 @@ if __name__ == "__main__":
 
 
 # Isolated package-import experiment: caching and relative imports.
-import importlib
-import sys
-import tempfile
 
 
 def verify_import_cache_and_package_context() -> None:
