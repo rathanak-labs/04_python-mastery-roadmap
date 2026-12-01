@@ -263,3 +263,19 @@ Reviewed the progressive exercise catalog, beginner/intermediate/advanced/interv
 ### Scope limitation
 
 This audit verifies prompt coverage and assessment support; it does not implement a complete model solution for every exercise in the catalog or execute every learner exercise. Existing CI executes the 25 runnable textbook example scripts (with optional dependencies in the dedicated job), but those examples are not a substitute for testing every separately assigned exercise. Reference solutions should be added selectively, with tests and explanations, when a task is intended to have a canonical implementation.
+## Tenth pass: first verified reference-solution set
+
+### Beginner reference solutions added
+
+Added `exercises/solutions/beginner.py` with testable, I/O-independent implementations for all six beginner prompts: temperature conversion, FizzBuzz, word/character counting, bounded guessing-game evaluation, an in-memory contact book, and JSON settings with defaults. Added `tests/test_beginner_solutions.py` and a solution guide describing contracts, edge cases, and complexity.
+
+### Additional correctness checks
+
+- The guessing-game evaluator uses `itertools.islice` so it does not request an extra value from a lazy iterator after the configured attempt limit. A test tracks generator consumption explicitly.
+- Temperature conversion rejects booleans, non-numeric/non-finite values, non-string units, and unsupported unit names.
+- JSON settings use defaults only when the file is absent. Malformed JSON, a non-object root, and unrelated I/O errors remain visible rather than silently falling back.
+- Contact names are normalized for case-insensitive lookup; duplicate names are rejected explicitly.
+
+### Scope limitation
+
+This is the first solution set, not a complete answer library. It covers the six Level 1 beginner prompts. Levels 2–6 still need selective reference solutions and contract tests. The new tests are included in the standard pytest CI job.
