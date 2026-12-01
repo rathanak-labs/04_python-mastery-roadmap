@@ -27,6 +27,7 @@ Status codes are meaningful contracts: 2xx indicates success, 3xx redirection, 4
 ## 4. A bounded HTTP request using the standard library
 
 ~~~python
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 def fetch_text(url: str, timeout: float = 5.0) -> str:
@@ -34,10 +35,13 @@ def fetch_text(url: str, timeout: float = 5.0) -> str:
         url,
         headers={"User-Agent": "python-learning-example/1.0"},
     )
-    with urlopen(request, timeout=timeout) as response:
-        if response.status != 200:
-            raise RuntimeError(f"unexpected status: {response.status}")
-        payload = response.read(100_000)
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise RuntimeError(f"unexpected status: {response.status}")
+            payload = response.read(100_000)
+    except HTTPError as exc:
+        raise RuntimeError(f"HTTP request failed: {exc.code}") from exc
     return payload.decode("utf-8")
 ~~~
 
@@ -49,6 +53,8 @@ Line-by-line:
 5. status is checked before interpreting the body.
 6. read(100_000) limits bytes read in this example; production code should also enforce response-size and content-type policy.
 7. decode converts bytes to text using the expected encoding. Invalid UTF-8 raises UnicodeDecodeError.
+
+urllib.request.urlopen normally raises HTTPError for HTTP error responses such as 404 or 500, before a response object reaches the status check. The example translates that exception while preserving its cause. The explicit status check still rejects non-200 responses that are returned normally, such as 204.
 
 This example is synchronous. In async applications use an async HTTP client instead of calling blocking urlopen directly inside the event loop.
 
