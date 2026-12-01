@@ -1,3 +1,7 @@
+import asyncio
+import socket
+import struct
+import threading
 from typing import cast
 from urllib.request import Request, urlopen
 
@@ -15,10 +19,6 @@ def fetch_text(url: str, timeout: float = 5.0) -> str:
 
 
 # Local-only transport demonstrations. These functions do not run on import.
-import asyncio
-import socket
-import struct
-import threading
 
 
 def recv_exactly(sock: socket.socket, size: int) -> bytes:
@@ -52,7 +52,7 @@ def receive_frame(sock: socket.socket, max_size: int = 1_000_000) -> bytes:
 def local_tcp_round_trip(message: bytes = b"hello") -> bytes:
     """Exercise TCP framing against a loopback-only ephemeral server."""
     received: list[bytes] = []
-    errors: list[BaseException] = []
+    errors: list[Exception] = []
 
     def serve(listener: socket.socket) -> None:
         try:
@@ -61,7 +61,7 @@ def local_tcp_round_trip(message: bytes = b"hello") -> bytes:
                 connection.settimeout(2.0)
                 received.append(receive_frame(connection))
                 send_frame(connection, received[-1].upper())
-        except BaseException as exc:
+        except Exception as exc:
             errors.append(exc)
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
