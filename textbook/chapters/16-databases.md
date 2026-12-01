@@ -166,3 +166,67 @@ For a concurrent production database, confirm the engine's isolation/locking sem
 1. Why isn't read-then-write automatically concurrency-safe?
 2. What is an N+1 query?
 3. Why inspect a query plan before adding indexes?
+
+
+## 14. Worked execution trace: transaction rollback on failure
+
+~~~python
+import sqlite3
+
+
+def transfer(connection, source_id, target_id, amount):
+    if amount <= 0:
+        raise ValueError("amount must be positive")
+
+    try:
+        connection.execute("BEGIN")
+        debit = connection.execute(
+            "UPDATE accounts SET balance = balance - ? "
+            "WHERE id = ? AND balance >= ?",
+            (amount, source_id, amount),
+        )
+        if debit.rowcount != 1:
+            raise ValueError("insufficient funds or missing source")
+
+        credit = connection.execute(
+            "UPDATE accounts SET balance = balance + ? WHERE id = ?",
+            (amount, target_id),
+        )
+        if credit.rowcount != 1:
+            raise ValueError("missing destination")
+
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+with sqlite3.connect(":memory:") as db:
+    db.execute(
+        "CREATE TABLE accounts (id INTEGER PRIMARY KEY, balance INTEGER NOT NULL CHECK(balance >= 0))"
+    )
+    db.executemany(
+        "INSERT INTO accounts VALUES (?, ?)",
+        [(1, 100), (2, 25)],
+    )
+    transfer(db, 1, 2, 40)
+    balances = db.execute(
+        "SELECT id, balance FROM accounts ORDER BY id"
+    ).fetchall()
+    assert balances == [(1, 60), (2, 65)]
+~~~
+
+**Why this works:** a transfer has two related writes. If the debit succeeds but the credit fails, the database must not be left with only half the transfer. The explicit transaction groups both updates into one atomic unit.
+
+**Execution flow**
+1. Validate the domain input before starting database work.
+2. Begin the transaction.
+3. Debit only if the source has enough balance; the conditional update avoids a separate vulnerable read-then-write check.
+4. Verify that exactly one source row changed.
+5. Credit the destination and verify that exactly one row changed.
+6. Commit only after both operations succeed.
+7. On any exception, roll back and re-raise the original failure.
+
+**Test the failure path:** create a destination ID that does not exist, attempt the transfer, then query the source balance. It must remain unchanged because the debit was rolled back.
+
+**Production considerations:** define currency representation carefully (usually integer minor units or a suitable decimal type), handle concurrent transfers using the target engine's isolation/locking semantics, and avoid catching exceptions merely to continue with a partially valid transaction. Connection lifetime and transaction lifetime are separate concerns.
