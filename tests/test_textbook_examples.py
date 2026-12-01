@@ -80,5 +80,5 @@ def make_example_test(filename: str):
 
 
 for example_filename in EXAMPLE_FILES:
-    test_method = make_example_test(example_filename)
-    setattr(TextbookExampleTests, test_method.__name__, test_method)
+    generated_method = make_example_test(example_filename)
+    setattr(TextbookExampleTests, generated_method.__name__, generated_method)
