@@ -100,7 +100,7 @@ assert updated == ["existing", "new"]
 
 # Late binding versus binding a value at function creation.
 def late_bound_multipliers():
-    return [lambda value: factor * value for factor in range(3)]
+    return [lambda value: factor * value for factor in range(3)]  # noqa: B023 - intentional late-binding demonstration
 
 
 def independently_bound_multipliers():
