@@ -180,3 +180,65 @@ Use a class when state and related behavior have a meaningful lifecycle or invar
 1. Why is a mutable class attribute dangerous for per-instance state?
 2. What is the difference between __new__ and __init__?
 3. When should you prefer a function over a class?
+
+
+## 12. Worked execution trace: attribute lookup and method binding
+
+~~~python
+class Greeter:
+    greeting = "Hello"
+
+    def greet(self, name: str) -> str:
+        return f"{self.greeting}, {name}"
+
+
+person = Greeter()
+print(person.greet("Ada"))
+~~~ 
+
+**Why this works:** the class object stores the function descriptor for `greet`. Looking up that function through an instance invokes the descriptor protocol and produces a bound method. The bound method carries the instance, so the call supplies `person` as `self` automatically.
+
+**Execution**
+1. Python executes the class body and creates the class object `Greeter`.
+2. The class namespace contains `greeting` and the function object `greet`.
+3. `Greeter()` creates an instance; `__init__` is not required for an instance with no custom initialization.
+4. `person.greet` first performs attribute lookup. The function found on the class implements descriptor behavior.
+5. Descriptor access through the instance creates a bound method whose function is `Greeter.greet` and whose instance is `person`.
+6. Calling it with `"Ada"` supplies that instance as the first argument.
+7. Inside the function, `self.greeting` finds no instance attribute named `greeting`, then finds the class attribute.
+8. The f-string creates the result `"Hello, Ada"`.
+
+**Memory picture**
+
+~~~text
+Greeter class object
+  |-- greeting ──► "Hello"
+  |-- greet ─────► function descriptor
+
+person ──────────► Greeter instance
+                       |
+                       +-- no instance greeting
+
+person.greet
+  └── bound method ──► function + person instance
+~~~
+
+You can inspect binding explicitly:
+
+~~~python
+bound = person.greet
+assert bound.__self__ is person
+assert bound.__func__ is Greeter.greet
+assert bound("Ada") == Greeter.greet(person, "Ada")
+~~~
+
+The final assertion demonstrates the equivalent explicit call. It is a useful debugging technique, not usually the preferred application syntax.
+
+## 13. Invariants and object design
+An invariant is a condition that should remain true throughout an object's valid lifetime. For a bank account, a non-negative balance may be an invariant. Methods should validate state transitions so callers cannot accidentally bypass the intended rules.
+
+Do not assume a leading underscore prevents access. Python uses naming conventions and descriptors; a caller can still access `account._balance`. For stronger encapsulation of invariants, expose behavior through methods and properties, and avoid handing out mutable internal collections directly.
+
+**Practice extension:** add a `withdraw` method. Define behavior for zero, negative, and over-balance amounts. Write tests proving failed withdrawals leave the balance unchanged. Discuss whether insufficient funds should raise a domain exception or return a result object.
+
+**Complexity note:** attribute access and method binding are generally constant-time operations at the language level, but actual costs depend on descriptors, inheritance, and custom attribute hooks. Do not optimize these without profiling.
