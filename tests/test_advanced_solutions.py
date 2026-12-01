@@ -4,9 +4,9 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-import pytest
-
 from exercises.solutions.advanced import AsyncWorkerPool, PoolClosedError
+
+import pytest
 
 
 
