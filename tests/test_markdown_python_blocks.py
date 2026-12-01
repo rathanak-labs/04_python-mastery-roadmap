@@ -1,9 +1,9 @@
 """Syntax-check Python examples embedded in the textbook Markdown."""
 
 import ast
+import pathlib
 import re
 import unittest
-import pathlib
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
