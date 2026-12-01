@@ -244,3 +244,290 @@ A useful function contract answers four questions: What inputs are accepted? Wha
 For a deterministic function, the same inputs should produce the same result without observable side effects. Pure functions are easier to test and compose. Functions that perform I/O are still valid, but keep those effects visible at the boundary.
 
 **Challenge extension:** write a closure-based running average. Track the total and count in enclosing bindings, return the current average after each observation, and test empty-state behavior. Then implement the same abstraction as a class and compare readability.
+
+
+## 14. Argument binding: how a call fills parameters
+
+A function definition creates a callable interface; a function call supplies values to that interface. **Argument binding** matches each supplied argument to a parameter name. Python performs this matching before the function body begins. If the call cannot be matched unambiguously, Python raises TypeError and the body does not run.
+
+~~~python
+def describe(name, /, greeting="Hello", *, punctuation="!"):
+    return f"{greeting}, {name}{punctuation}"
+
+describe("Mina")                                  # "Hello, Mina!"
+describe("Mina", "Welcome", punctuation=".")      # "Welcome, Mina."
+describe(name="Mina")                             # TypeError
+describe("Mina", "Welcome", "!!!")                # TypeError
+~~~
+
+Read the signature from left to right:
+- name is positional-only because it appears before /.
+- greeting is positional-or-keyword.
+- punctuation is keyword-only because it appears after *.
+
+The slash and bare star are syntax markers; they are not values passed to the function. A positional-only name cannot be supplied by keyword. A keyword-only parameter must be supplied by name unless it has a default.
+
+**Binding sequence**
+1. Python evaluates the call's argument expressions.
+2. Positional values are assigned to eligible parameters from left to right.
+3. Keyword values are matched by parameter name.
+4. Defaults fill parameters that remain unassigned and have defaults.
+5. Extra positional values are collected by *args, and extra keyword values by **kwargs, when those collectors exist.
+6. If a required parameter is missing, a parameter receives multiple values, or an unexpected argument remains, Python raises TypeError.
+7. Only after successful binding does the function body execute.
+
+Make required identity-defining values positional when that reads naturally, and make optional configuration keyword-only when callers benefit from explicit names.
+
+## 15. Variadic arguments and argument unpacking
+
+In a function definition, *args collects additional positional arguments into a tuple. **kwargs collects additional keyword arguments into a dictionary. The names args and kwargs are conventions; the asterisks define the behavior.
+
+~~~python
+def audit_event(event_name, *details, actor="system", **metadata):
+    return {
+        "event": event_name,
+        "details": details,
+        "actor": actor,
+        "metadata": metadata,
+    }
+
+record = audit_event(
+    "file_uploaded",
+    "report.pdf",
+    2048,
+    actor="mira",
+    request_id="req-42",
+)
+assert record == {
+    "event": "file_uploaded",
+    "details": ("report.pdf", 2048),
+    "actor": "mira",
+    "metadata": {"request_id": "req-42"},
+}
+~~~
+
+The extra positional values become the details tuple. The named actor parameter consumes its keyword. Remaining keyword arguments are collected in metadata.
+
+The reverse operation is **unpacking** at the call site:
+
+~~~python
+def create_user(username, active=True, *, role="reader"):
+    return username, active, role
+
+positional = ("sora", False)
+options = {"role": "editor"}
+assert create_user(*positional, **options) == ("sora", False, "editor")
+~~~
+
+Here *positional expands an iterable into positional arguments, while **options expands a mapping into keyword arguments. The mapping's keys must be valid parameter names for the target call. Duplicate values—for example, a name supplied both positionally and through **options—raise TypeError.
+
+Use variadic parameters for genuine extension points such as wrappers, logging adapters, and forwarding functions. Do not use **kwargs to hide a poorly designed interface or silently accept misspelled options.
+
+## 16. Defaults are stored on the function object
+
+Default expressions are evaluated when the def statement executes, not each time the function is called. The resulting objects are stored on the function object and reused by calls that omit those arguments.
+
+~~~python
+def make_label(prefix, suffix="!"):
+    return f"{prefix}{suffix}"
+
+assert make_label.__defaults__ == ("!",)
+assert make_label("Ready") == "Ready!"
+~~~
+
+For positional parameters, __defaults__ contains the trailing positional defaults as a tuple. Keyword-only defaults are exposed through __kwdefaults__, a dictionary (or None when there are none).
+
+This explains the mutable-default trap: if the stored default is a list, dictionary, or set, every call that omits that parameter receives a reference to the same object. The None sentinel pattern works because the function creates a new mutable object inside each call.
+
+**A subtle distinction:** the default object is shared, but a caller-supplied argument replaces the default for that invocation. A safe API must also decide whether it may mutate a caller-supplied object.
+
+~~~python
+def append_item(item, items=None):
+    if items is None:
+        items = []
+    result = items.copy()
+    result.append(item)
+    return result
+
+original = ["existing"]
+updated = append_item("new", original)
+assert original == ["existing"]
+assert updated == ["existing", "new"]
+~~~
+
+This version promises not to mutate the caller's list. The shallow copy is sufficient for appending a reference; it does not recursively copy nested objects.
+
+## 17. Closures, late binding, and independent state
+
+A closure is a function together with access to bindings from enclosing scopes. A closure can keep an enclosing binding reachable after the outer function call has returned.
+
+A common surprise is **late binding**: a closure normally looks up the current value of the captured name when the inner function is called, not when the inner function is created.
+
+~~~python
+def make_multipliers():
+    return [lambda value: factor * value for factor in range(3)]
+
+multipliers = make_multipliers()
+assert [function(10) for function in multipliers] == [20, 20, 20]
+~~~
+
+All three functions refer to the same enclosing factor binding. After the loop finishes, that binding contains 2, so each function multiplies by 2.
+
+One common fix is to bind the current value as a default argument:
+
+~~~python
+def make_multipliers():
+    return [
+        lambda value, factor=factor: factor * value
+        for factor in range(3)
+    ]
+
+multipliers = make_multipliers()
+assert [function(10) for function in multipliers] == [0, 10, 20]
+~~~
+
+The default expression is evaluated as each lambda is created, so each function stores its own current factor in its defaults. For more complex behavior, prefer a named factory function or a small class; those make captured state more explicit.
+
+**Memory model**
+
+~~~text
+multipliers
+   |
+   +--> function 0: default factor = 0
+   +--> function 1: default factor = 1
+   +--> function 2: default factor = 2
+
+late-binding version:
+function 0 ----+
+function 1 ----+----> one shared enclosing cell: factor = 2
+function 2 ----+
+~~~
+
+Use closures for compact behavior with a small amount of private state. Use a class when state has several fields, multiple operations, validation rules, or a lifecycle that deserves a named abstraction.
+
+## 18. Function objects, frames, and annotations
+
+A function object and a function call frame are different things:
+
+- The **function object** is the reusable callable created by def or lambda. It holds references to its code and relevant execution environment, along with metadata such as defaults and annotations.
+- A **frame** represents one active execution of that code. Each call has its own local bindings and instruction position. Recursive calls therefore have separate active frames even though they invoke the same function object.
+
+Conceptual picture:
+
+~~~text
+module name ──> function object
+                    |
+                    +──> code object
+                    +──> globals namespace
+                    +──> defaults / annotations
+                    |
+              call function(...)
+                    |
+                    v
+               call frame
+               local names
+               current execution
+                    |
+                 return
+                    v
+              caller resumes
+~~~
+
+In CPython, frames and evaluation details are implementation mechanisms. Other Python implementations may organize execution differently while preserving Python's language-level behavior.
+
+Annotations are metadata attached to a function; Python does not automatically enforce them as runtime type checks.
+
+~~~python
+def repeat_text(text: str, count: int) -> str:
+    return text * count
+
+assert repeat_text.__annotations__ == {
+    "text": str,
+    "count": int,
+    "return": str,
+}
+~~~
+
+Annotations can support IDEs, static type checkers, documentation tools, and frameworks. If an application needs runtime validation, implement it explicitly or use a validation library. Do not assume an annotation prevents a caller from passing an incompatible value.
+
+## 19. Recursion: calls, base cases, and resource limits
+
+A recursive function solves a problem by calling itself on a smaller subproblem. A correct recursive design needs:
+1. A **base case** that can be answered without another recursive call.
+2. A **progress step** that moves each call toward a base case.
+3. A combination step that builds the answer from the smaller result.
+
+~~~python
+def factorial(number):
+    if number < 0:
+        raise ValueError("number must be non-negative")
+    if number < 2:
+        return 1
+    return number * factorial(number - 1)
+
+assert factorial(0) == 1
+assert factorial(5) == 120
+~~~
+
+For factorial(4), calls descend before returning:
+
+~~~text
+factorial(4)
+  4 * factorial(3)
+        3 * factorial(2)
+              2 * factorial(1)
+                    1  <- base case
+              2 * 1 = 2
+        3 * 2 = 6
+  4 * 6 = 24
+~~~
+
+Each active call needs its own execution state. For this implementation, time complexity is O(n) and call-stack space is O(n), because there are n-sized nested calls before unwinding. Python does not guarantee tail-call elimination; do not rely on tail recursion to avoid stack growth. For deep or unbounded input, an iterative loop or an explicit stack is usually safer.
+
+**Debugging recursion:** inspect the base case first, then verify that every recursive call makes measurable progress. A missing base case or a step that does not approach it can lead to RecursionError.
+
+## 20. Additional practice, review, and references
+
+**Practice**
+1. Write a function with one positional-only parameter, one positional-or-keyword parameter, and two keyword-only parameters. Test valid and invalid calls.
+2. Write a wrapper that forwards *args and **kwargs to another function without changing their meaning.
+3. Inspect __defaults__ and __kwdefaults__ for a function with both kinds of defaults.
+4. Reproduce the late-binding multiplier behavior, explain why it happens, and fix it with a factory function.
+5. Write a closure-backed running average, then implement the same abstraction as a class.
+6. Implement factorial iteratively and compare its call-stack space with the recursive version.
+
+**Interview prompts**
+- What happens between evaluating a call and entering the function body?
+- Why do mutable defaults persist across calls?
+- Explain the difference between *args in a definition and *values in a call.
+- What does late binding mean in a closure?
+- How does a function object differ from a frame?
+- Why do annotations not guarantee runtime types?
+- When is recursion a poor choice in Python?
+
+**Flashcards**
+- Q: When are default expressions evaluated? A: When the def statement executes.
+- Q: What type is args inside a def f(*args) function? A: A tuple.
+- Q: What type is kwargs inside a def f(**kwargs) function? A: A dictionary.
+- Q: What does / mark in a signature? A: The preceding parameters are positional-only.
+- Q: What does a bare * mark? A: Parameters after it are keyword-only.
+- Q: Why can closures outlive outer calls? A: Their captured bindings remain reachable through the closure.
+- Q: Are annotations runtime validation? A: No; they are metadata unless a separate tool interprets them.
+
+**Mini quiz**
+1. Predict the output of two calls to a function whose default is a list that it appends to.
+2. Why does a function with def f(value, /) reject f(value=3)?
+3. What is the difference between f(*items) and defining def f(*items)?
+4. Why do three lambdas created in one loop sometimes use the same final loop value?
+5. What are the time and call-stack space complexities of the recursive factorial above?
+
+**Challenge — callback pipeline:** implement a function that accepts an iterable of values and a sequence of transformation callables. Apply each transformation to each value, keep the original input unchanged, validate that every pipeline stage is callable, and write tests for empty input, invalid stages, and a transformation that raises an exception. Explain the time and space complexity in terms of the number of values and stages.
+
+**Official references**
+- [More on defining functions — Python Tutorial](https://docs.python.org/3/tutorial/controlflow.html#more-on-defining-functions)
+- [Function definitions — Python Language Reference](https://docs.python.org/3/reference/compound_stmts.html#function-definitions)
+- [Calls — Python Language Reference](https://docs.python.org/3/reference/expressions.html#calls)
+- [Execution model and name resolution](https://docs.python.org/3/reference/executionmodel.html)
+- [Function object data model](https://docs.python.org/3/reference/datamodel.html#user-defined-functions)
+- [Typing documentation](https://docs.python.org/3/library/typing.html)
+- [Recursion limit — sys](https://docs.python.org/3/library/sys.html#sys.getrecursionlimit)
