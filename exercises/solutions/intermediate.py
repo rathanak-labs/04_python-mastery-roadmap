@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from functools import wraps
 from typing import ParamSpec, Protocol, TypeVar
 
+
 class CsvImportError(ValueError):
     """Raised when a CSV document has invalid structure."""
 
