@@ -6,7 +6,7 @@ These examples complement the explanations in the 25 chapters. Most use only the
 From the repository root:
 
 ```bash
-python textbook/examples/01-python-fundamentals.py
+python textbook/examples/06-06-file-handling.py
 python textbook/examples/12-12-testing.py
 ```
 
