@@ -1,0 +1,74 @@
+# Textbook Quality Audit — 2026-12-01
+
+## Scope
+
+This first audit pass reviewed the 25 expanded chapter files, their section structure, the 25 standalone runnable examples, the example test harness, project configuration, and the GitHub Actions quality workflow.
+
+The review focused on:
+
+- Python language correctness and careful qualification of CPython-specific behavior.
+- Consistency of explanations, examples, and complexity claims.
+- Chapter structure, numbering, and progression.
+- Runnable example coverage and static-check coverage.
+- Reproducibility and limitations of the automated checks.
+
+This is a documented first-pass audit, not a claim that every fenced code block in every chapter has been independently executed against every supported dependency version.
+
+## Changes made
+
+### 1. Added static type checking to CI
+
+The workflow installed mypy but did not invoke it. Added:
+
+~~~bash
+mypy --ignore-missing-imports textbook/examples
+~~~
+
+The first run exposed two issues:
+
+- `textbook/examples/15-15-networking.py`: the response reader's return type is `Any`; the example now makes the bytes boundary explicit with `typing.cast(bytes, ...)` before decoding.
+- `textbook/examples/23-23-cpython-internals.py`: `dis.dis()` prints the disassembly and returns `None`; removed the unnecessary `print(...)` wrapper.
+
+The subsequent run passed with no mypy issues across all 25 example scripts.
+
+### 2. Normalized chapter section numbering
+
+The structural pass found duplicate or skipped section numbers where additional worked labs had been appended after study checkpoints. Numbering was normalized in:
+
+- Chapter 04 — Modules & Packages
+- Chapter 07 — Exception Handling
+- Chapter 08 — Iterators & Generators
+- Chapter 09 — Decorators
+- Chapter 10 — Context Managers
+- Chapter 14 — Concurrency
+- Chapter 15 — Networking
+- Chapter 16 — Databases
+- Chapter 17 — Web Development
+- Chapter 18 — Data Analysis
+- Chapter 19 — Visualization
+- Chapter 25 — Production Best Practices
+
+A follow-up parser pass checked numbered second-level headings outside fenced code blocks in all 25 chapters. No duplicate section numbers or gaps remained in the numbered sequences.
+
+## Verification
+
+The final audited head was checked by GitHub Actions:
+
+- Ruff: passed.
+- mypy: passed; no issues found in 25 source files.
+- pytest: 25 passed, 2 skipped.
+- The two skips are intentional optional-dependency skips for pandas and Matplotlib when those packages are not installed in the CI environment.
+
+Workflow run: [Python quality #124](https://github.com/rathanak-labs/04_python-mastery-roadmap/actions/runs/46690113303).
+
+## Coverage limitations and follow-up
+
+1. The automated test harness executes the 25 standalone files under `textbook/examples/`. It does not extract and execute every Python code fence embedded in the chapter Markdown.
+2. The pandas and Matplotlib standalone examples are skipped in the minimal CI environment. A dependency-enabled CI job could exercise those optional examples.
+3. The scikit-learn and FastAPI worked examples are instructional snippets in the chapters; the standalone smoke-test scripts for those chapters intentionally use standard-library examples. They should receive dedicated optional-dependency tests in a later validation pass.
+4. Version-sensitive claims and third-party APIs should continue to be checked against the installed dependency versions. The book targets Python 3.11+, but a single Python 3.11 CI job does not prove compatibility across all later Python versions.
+5. Manual review remains necessary for explanation quality, pedagogical progression, and the correctness of code snippets that depend on external services or optional packages.
+
+## Audit conclusion
+
+The first pass found and corrected two static typing/example-quality issues, closed the CI gap for mypy, and normalized section numbering across the affected chapters. The final automated workflow passed. The remaining items are explicit coverage improvements rather than unresolved failures in the checks that ran.
