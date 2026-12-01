@@ -32,10 +32,10 @@ class JobResult(Generic[T]):
 
 
 @dataclass(frozen=True, slots=True)
-class _Job(Generic[T]):
+class _Job:
     job_id: str
-    operation: Callable[[], Awaitable[T]]
-    completion: asyncio.Future[JobResult[T]]
+    operation: Callable[[], Awaitable[object]]
+    completion: asyncio.Future[JobResult[object]]
 
 
 class PoolClosedError(RuntimeError):
@@ -67,9 +67,7 @@ class AsyncWorkerPool:
                 raise ValueError("job_timeout must be greater than 0")
 
         self._worker_count = worker_count
-        self._queue: asyncio.Queue[_Job[object] | None] = asyncio.Queue(
-            maxsize=queue_size
-        )
+        self._queue: asyncio.Queue[_Job | None] = asyncio.Queue(maxsize=queue_size)
         self._job_timeout = float(job_timeout) if job_timeout is not None else None
         self._workers: list[asyncio.Task[None]] = []
         self._started = False
@@ -123,10 +121,7 @@ class AsyncWorkerPool:
             self._closed = True
         return False
 
-    async def submit(
-        self,
-        operation: Callable[[], Awaitable[T]],
-    ) -> JobResult[T]:
+    async def submit(self, operation: Callable[[], Awaitable[T]]) -> JobResult[T]:
         """Enqueue an awaitable operation and wait for its final outcome.
 
         job_timeout applies only after a worker starts the operation; queue
@@ -138,13 +133,11 @@ class AsyncWorkerPool:
             raise PoolClosedError("worker pool is not accepting jobs")
 
         loop = asyncio.get_running_loop()
-        completion: asyncio.Future[JobResult[T]] = loop.create_future()
-        # The queue's erased payload type is object; the Future preserves T
-        # for the submitting caller.
-        job: _Job[object] = _Job(
+        completion: asyncio.Future[JobResult[object]] = loop.create_future()
+        job = _Job(
             str(uuid4()),
-            operation,  # type: ignore[arg-type]
-            completion,  # type: ignore[arg-type]
+            operation,  # Callable's result is safely widened to object for queue storage.
+            completion,
         )
 
         async with self._lifecycle_lock:
@@ -152,7 +145,13 @@ class AsyncWorkerPool:
                 raise PoolClosedError("worker pool is not accepting jobs")
             await self._queue.put(job)
 
-        return await asyncio.shield(completion)
+        result = await asyncio.shield(completion)
+        return JobResult(
+            job_id=result.job_id,
+            value=result.value,  # type: ignore[arg-type]
+            error=result.error,
+            timed_out=result.timed_out,
+        )
 
     async def join(self) -> None:
         """Wait until all queue items have been acknowledged, regardless of outcome."""
@@ -168,7 +167,7 @@ class AsyncWorkerPool:
             finally:
                 self._queue.task_done()
 
-    async def _execute(self, job: _Job[object]) -> None:
+    async def _execute(self, job: _Job) -> None:
         try:
             if self._job_timeout is None:
                 value = await job.operation()
