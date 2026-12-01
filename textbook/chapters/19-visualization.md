@@ -146,3 +146,50 @@ A line chart is appropriate because the categories are ordered months. For unrel
 1. Which chart suits an ordered time series?
 2. Why do bar charts generally start at zero?
 3. How can a chart hide uncertainty or sample-size differences?
+
+## 14. Production-oriented worked lab: create a reusable chart safely
+
+A plotting function should make its assumptions visible, return a figure for callers that need further customization, and avoid leaking open figures in batch jobs.
+
+~~~python
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+
+
+def save_monthly_revenue(
+    months: list[str],
+    revenue: list[float],
+    destination: Path,
+) -> None:
+    if len(months) != len(revenue):
+        raise ValueError("months and revenue must have equal lengths")
+    if not months:
+        raise ValueError("at least one month is required")
+
+    fig, ax = plt.subplots()
+    try:
+        ax.plot(months, revenue, marker="o")
+        ax.set(
+            title="Monthly revenue",
+            xlabel="Month",
+            ylabel="Revenue (USD)",
+        )
+        ax.grid(axis="y", alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(destination, dpi=150)
+    finally:
+        plt.close(fig)
+~~~
+
+Execution walkthrough:
+1. Path makes the output destination explicit and lets the caller choose where artifacts belong.
+2. The length check prevents silently pairing a month with the wrong value.
+3. The empty-input check avoids producing an uninformative blank chart.
+4. subplots creates a Figure and its Axes; plotting operations are applied to that Axes.
+5. Labels include the unit, so the y-values have a clear meaning.
+6. savefig writes the artifact; close runs even if rendering or saving raises an exception.
+7. The function has no hidden global output path and is suitable for a report-generation pipeline.
+
+For production reports, also validate that values are finite, record the data source and time window, and test the generated file's existence and nonzero size. If months are not chronological, sort or validate their order before plotting. Keep chart tests focused on inputs and output artifacts rather than brittle pixel-by-pixel comparisons.
+
