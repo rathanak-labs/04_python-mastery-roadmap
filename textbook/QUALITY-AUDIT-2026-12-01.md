@@ -240,3 +240,26 @@ No confirmed Python-language or algorithmic correctness defect requiring a sourc
 ### Scope limitation
 
 This is a focused manual review, not a deployment exercise or a complete security audit. Production examples still require adaptation to the actual operating system, database, framework, secret manager, deployment platform, threat model, and service-level objectives. The repository's automated tests validate the supported checks but cannot prove operational readiness.
+## Ninth pass: practical exercise and solution audit
+
+### Review scope
+
+Reviewed the progressive exercise catalog, beginner/intermediate/advanced/interview practice sets, all 25 chapter Practice lab and Challenge sections, assessment guidance, quiz bank, evaluation rubric, and five portfolio-project briefs. The focus was whether tasks have a clear progression, testable outcomes, answer support, and enough guidance to evaluate independent work.
+
+### Coverage findings
+
+- All 25 chapter files contain a Practice lab section and a Challenge prompt.
+- The standalone exercise catalog progresses from beginner fundamentals through easy data/file tasks, intermediate protocols/algorithms/testing, advanced concurrency/security/database work, interview problems, and real-world portfolio projects.
+- The five portfolio projects progressively cover a CLI application, inventory/database domain, REST API, data/ML report, and production capstone.
+- The evaluation rubric already defines 0–4 scoring across conceptual understanding, internals, implementation, correctness, testing, complexity, engineering judgment, and communication.
+
+### Confirmed gaps and corrections
+
+1. **Quiz bank promised answers but had none.** The quiz-bank introduction instructed authors to keep answers and reasoning after questions, but the ten questions had no answer key. Added a ten-part answer key with explanations and short runnable examples where useful.
+2. **Stale identifier references remained after the Chapter 02 clarity rename.** The worked trace still said that `match` was bound/overwritten, and its state table used `Set match`. Updated all remaining references to `matched_value` so the code, trace, table, and debugging notes agree.
+3. **Exercise prompts lacked a shared definition of completion.** The exercise catalog now defines a submission contract covering assumptions, implementation, normal/boundary/failure tests, correctness reasoning, complexity, clean run instructions, and alternatives. It also adds level-specific acceptance criteria and explicitly states that the repository does not currently provide a complete reference implementation for every prompt; chapter examples are not automatically exercise solutions.
+4. **Exercise coverage was not guarded by automated checks.** Added `tests/test_exercise_coverage.py` to verify that all 25 chapters retain a Practice lab and Challenge prompt, and that every quiz-bank question has a corresponding numbered answer.
+
+### Scope limitation
+
+This audit verifies prompt coverage and assessment support; it does not implement a complete model solution for every exercise in the catalog or execute every learner exercise. Existing CI executes the 25 runnable textbook example scripts (with optional dependencies in the dedicated job), but those examples are not a substitute for testing every separately assigned exercise. Reference solutions should be added selectively, with tests and explanations, when a task is intended to have a canonical implementation.
