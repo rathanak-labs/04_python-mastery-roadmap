@@ -6,12 +6,15 @@ from typing import Any
 
 import pytest
 
+from exercises.solutions.advanced import AsyncWorkerPool, PoolClosedError
 
 
 def async_test(function: Callable[..., Coroutine[Any, Any, Any]]) -> Callable[..., None]:
     """Run a coroutine test without requiring a third-party pytest plugin."""
+
     def wrapped(*args: Any, **kwargs: Any) -> None:
         asyncio.run(function(*args, **kwargs))
+
     return wrapped
 
 
@@ -61,6 +64,19 @@ async def test_timeout_is_reported_as_job_outcome() -> None:
 
     assert result.timed_out
     assert not result.succeeded
+
+
+@async_test
+async def test_job_raised_timeout_error_is_not_misclassified() -> None:
+    async def fail_with_timeout() -> None:
+        raise TimeoutError("raised by the operation")
+
+    async with AsyncWorkerPool(job_timeout=1) as pool:
+        result = await pool.submit(fail_with_timeout)
+
+    assert not result.timed_out
+    assert isinstance(result.error, TimeoutError)
+    assert str(result.error) == "raised by the operation"
 
 
 @async_test
@@ -124,6 +140,36 @@ async def test_cancel_cancels_active_and_queued_submissions() -> None:
         await active
     with pytest.raises(asyncio.CancelledError):
         await queued
+    await pool.__aexit__(None, None, None)
+
+
+@async_test
+async def test_cancel_unblocks_submitter_waiting_for_full_queue() -> None:
+    started = asyncio.Event()
+    never = asyncio.Event()
+
+    async def blocked() -> str:
+        started.set()
+        await never.wait()
+        return "unreachable"
+
+    pool = AsyncWorkerPool(worker_count=1, queue_size=1)
+    await pool.__aenter__()
+    active = asyncio.create_task(pool.submit(blocked))
+    await started.wait()
+    queued = asyncio.create_task(pool.submit(blocked))
+    await asyncio.sleep(0)
+    blocked_submitter = asyncio.create_task(pool.submit(blocked))
+    await asyncio.sleep(0)
+    assert not blocked_submitter.done()
+
+    await asyncio.wait_for(pool.cancel(), timeout=1)
+    with pytest.raises(asyncio.CancelledError):
+        await active
+    with pytest.raises(asyncio.CancelledError):
+        await queued
+    with pytest.raises(PoolClosedError):
+        await blocked_submitter
     await pool.__aexit__(None, None, None)
 
 
