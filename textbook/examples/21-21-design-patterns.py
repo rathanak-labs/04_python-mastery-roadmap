@@ -1,3 +1,4 @@
+# ruff: noqa: I001
 """Runnable examples for Chapter 21: Pythonic design patterns.
 
 No third-party dependencies or network access are required.
