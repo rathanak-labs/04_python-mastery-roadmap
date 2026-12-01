@@ -1,4 +1,4 @@
-class InvalidAgeError(ValueError):
+from contextlib import contextmanager\nfrom typing import Iterator\n\n\nclass InvalidAgeError(ValueError):
     """Raised when an age is outside the accepted domain."""
 
 
