@@ -226,3 +226,260 @@ Execution walkthrough:
 
 The test set is for final evaluation, not repeated model selection. In a real project, reserve validation or cross-validation data for model and threshold selection, choose metrics based on the harm of each error, and evaluate subgroup performance. This optional lab requires scikit-learn.
 
+
+
+## 15. The learning problem as function estimation
+
+A supervised dataset is a collection of examples:
+
+```text
+feature row x_i  ------------------+
+                                   |
+                                   v
+                              learning
+                                   |
+label y_i -------------------------+
+                                   |
+                                   v
+                         fitted model f_theta
+                                   |
+new feature row x_new ------------+
+                                   |
+                                   v
+                         prediction f_theta(x_new)
+```
+
+The model family defines which functions are possible. Training chooses parameters `theta` that make predictions fit the training examples according to a loss function. For a regression task, squared error is a common loss. For classification, logistic loss (cross-entropy) is common.
+
+A simplified objective is:
+
+```text
+choose parameters theta to minimize:
+    average training loss + regularization penalty
+```
+
+The loss measures disagreement with labels. The regularization term discourages overly complex parameter settings. This is an optimization problem: the learning algorithm searches parameter space for a useful solution. The details differ by estimator—linear models, trees, nearest neighbors, and neural networks do not learn in the same way.
+
+Do not confuse:
+- **Model:** the function family and its learned state.
+- **Algorithm/estimator:** the procedure that fits a model from data.
+- **Hyperparameter:** a configuration chosen outside the ordinary fit step, such as tree depth or regularization strength.
+- **Parameter:** a value learned during fitting, such as a linear coefficient.
+- **Prediction:** the output for an input row.
+- **Decision threshold:** the rule that converts a score or probability into an action/class.
+
+## 16. Generalization, bias, variance, and regularization
+
+The goal is not to memorize the training set. The goal is to perform well on new examples drawn from the population that matters.
+
+A model with too little flexibility may miss real structure (high bias). A model that is too sensitive to the particular training sample may fit noise (high variance). Increasing model complexity can reduce training error while worsening validation error.
+
+Regularization constrains model complexity. For example, L1 penalties can encourage sparse coefficients, while L2 penalties shrink coefficients toward zero. Regularization strength is a hyperparameter and should be selected using validation data or cross-validation—not the final test set.
+
+A useful diagnostic is to compare training and validation performance:
+- Both poor: the model may be underfitting, features may be weak, or the task/data may be noisy.
+- Training strong, validation poor: overfitting, leakage assumptions, distribution mismatch, or an unsuitable split may be present.
+- Both strong: verify the split is valid and that the metric reflects the real deployment cost.
+
+These are diagnostic clues, not proofs. A suspiciously excellent score can indicate leakage or duplicate entities across splits.
+
+## 17. Validation, cross-validation, and model selection
+
+The final test set estimates performance after choices have been made. It must not become a repeated feedback signal during model development.
+
+A common structure is:
+
+```text
+All labeled data
+   |
+   +--> training data --> fit candidates / cross-validation
+   |
+   +--> validation data --> choose model and threshold (when needed)
+   |
+   +--> final test data --> one final evaluation
+```
+
+In smaller datasets, cross-validation can use the training portion more efficiently. In k-fold cross-validation, the training portion is divided into k folds. Each fold is held out once while the estimator is fitted on the remaining folds. Report the distribution of fold scores, not just a single attractive number.
+
+Use splitters that reflect data generation:
+- Stratified folds for class labels when class proportions matter.
+- Group-aware folds when multiple rows belong to the same person, customer, device, or household.
+- Time-ordered validation when predicting the future from the past.
+- Spatial or site-based validation when deployment involves new locations.
+
+Cross-validation does not repair a bad target, a biased sample, or a leakage-prone feature. Every data-dependent transformation must be inside the fitted pipeline so each fold learns it only from that fold's training partition.
+
+## 18. Classification thresholds, calibration, and error costs
+
+Many classifiers produce scores or estimated probabilities. A threshold converts those values into a class decision. The default threshold is a convention, not a law.
+
+Lowering a positive-class threshold often increases recall and can reduce precision; raising it often does the reverse. Choose a threshold using validation data and the actual costs of false positives and false negatives. Do not optimize a threshold on the final test set.
+
+A probability is calibrated when, among predictions assigned probability near 0.8, roughly 80% of those outcomes occur over a sufficiently large and relevant sample. Good ranking and good calibration are different properties. ROC-AUC measures ranking across thresholds; it does not prove that predicted probabilities are reliable.
+
+For rare positive outcomes, precision-recall analysis can be more informative than accuracy alone. Always state which class is considered positive and inspect the confusion matrix with its class order.
+
+## 19. Feature engineering and representation
+
+A model can only use information represented in its inputs. Feature engineering turns raw fields into model-ready representations:
+- Parse dates into meaningful calendar or elapsed-time features.
+- Encode categories using a method suitable for their cardinality and model.
+- Scale numeric features when the estimator is sensitive to feature magnitude.
+- Transform skewed variables only when the transformation is justified and fitted safely.
+- Preserve missingness when the fact that a value is absent may carry information, while avoiding accidental leakage from the missingness process.
+
+One-hot encoding creates indicator columns for categories. It is useful for many linear models, but can expand a high-cardinality feature substantially. Tree-based estimators may not need standard scaling, while distance-based and regularized linear estimators often do.
+
+Feature engineering should respect the time at which a prediction is made. A feature calculated using events that happen after the target decision is a future-information leak, even if the column looks innocuous.
+
+## 20. Leakage patterns and how to find them
+
+Leakage is not limited to scaling before splitting. Common patterns include:
+- A post-outcome field included as a feature.
+- Duplicate records or the same customer appearing in both train and test when the deployment unit is a new customer.
+- Aggregates computed over the full dataset, including future rows.
+- Target encoding performed before cross-validation.
+- Human decisions influenced by the target and then reused as “independent” features.
+- Selecting features or thresholds after repeatedly inspecting final test performance.
+
+For each feature, ask: “Would this value truly be available at the exact moment this prediction is made?” Then document the answer. Validate split logic at the entity and time level, not only by checking row counts.
+
+## 21. Interpretability and feature importance
+
+Interpretability methods answer different questions:
+- Linear coefficients describe the fitted model on its encoded feature scale.
+- Tree impurity importance measures how a feature was used by a particular fitted tree ensemble and can favor features with many possible split points.
+- Permutation importance measures the drop in a chosen score when a feature is shuffled on evaluation data.
+- Partial dependence and related methods examine model response under constructed feature settings.
+
+These are descriptions of model behavior, not automatically causal explanations. Correlated features can share or obscure importance. A global summary may hide subgroup errors. Explainability plots should be accompanied by the evaluation population, metric, and known limitations.
+
+When a decision affects people, pair model explanations with governance, domain review, appeal mechanisms, and human accountability. Do not present a feature-importance ranking as proof that changing a feature will change the outcome.
+
+## 22. Reproducible model artifacts and safe persistence
+
+A reproducible experiment records:
+- Dataset identity, version, extraction time, and allowed-use conditions.
+- Target definition, feature definitions, and exclusions.
+- Split strategy, random seeds, and group/time boundaries.
+- Preprocessing and estimator configuration.
+- Package versions, training code revision, metrics, and evaluation population.
+- The artifact's intended purpose, limitations, and owner.
+
+Persist the preprocessing and estimator together so inference applies the same transformations used during training. Scikit-learn's persistence options have different portability and security properties. Pickle-based formats can execute arbitrary code when loaded; never load an untrusted model artifact. Prefer trusted registries, checksums/signatures, controlled environments, and documented version compatibility.
+
+A saved model is not a complete deployment. The feature-generation contract, schema validation, threshold, dependency environment, and fallback behavior are also part of the system.
+
+## 23. Monitoring after deployment
+
+Model quality can degrade when the input population or relationship between features and target changes.
+
+- **Data/schema drift:** field types, missingness, category values, or distributions change.
+- **Concept drift:** the relationship between inputs and outcomes changes.
+- **Operational failure:** prediction latency, service errors, or unavailable dependencies violate the serving contract.
+- **Feedback delay:** true labels arrive later, so immediate accuracy is not observable.
+
+Monitor input quality, missing/unknown categories, prediction distributions, latency, failures, and—when labels arrive—outcome metrics and subgroup performance. Define alert thresholds and owners before launch. Retraining should be triggered by evidence and a controlled evaluation process, not by an automatic timer alone.
+
+Monitor the full decision process. If people override predictions, record that feedback carefully; the observed labels may reflect the model-influenced intervention rather than an unbiased view of reality.
+
+## 24. Complexity, compute, and deployment trade-offs
+
+Training cost depends on the algorithm, number of rows, feature count, number of iterations, and hardware. Prediction cost may differ substantially from training cost. A model that is slightly more accurate but far slower or harder to maintain may be a poor operational choice.
+
+Measure:
+- Training duration and peak memory.
+- Prediction throughput and latency at realistic batch sizes.
+- Model artifact size and cold-start time.
+- Feature-generation and data-fetching costs.
+- Quality across relevant subgroups and time windows.
+
+Start with simple models and optimize only after profiling. A scikit-learn pipeline is often appropriate for tabular CPU workflows; deep learning infrastructure is not automatically justified by a dataset's size or complexity.
+
+## 25. Execution and memory model
+
+A pandas or NumPy feature table is passed to an estimator. During `fit`, the estimator may allocate arrays, calculate statistics, and store learned parameters. A pipeline owns a sequence of transformers and a final estimator. During `predict`, it applies the stored transformations in order and passes the transformed values to the final estimator.
+
+```text
+X_train, y_train
+       |
+       v
+Pipeline.fit()
+       |
+       +--> imputer learns training medians
+       |
+       +--> scaler learns training means/scales
+       |
+       +--> estimator learns parameters
+                    |
+                    v
+             fitted pipeline
+                    |
+X_new --------------+
+       |
+       v
+Pipeline.predict()
+       |
+       +--> stored imputer transform
+       +--> stored scaler transform
+       +--> estimator prediction
+```
+
+The exact copies, data layouts, and native allocations depend on the estimator and input representation. Python object references do not imply that a large numeric matrix is copied at every step, nor do they guarantee zero-copy processing. Profile real workloads and avoid assuming implementation details.
+
+## 26. Practice progression and professional checklist
+
+1. **Beginner:** calculate a majority-class baseline and its confusion matrix.
+2. **Easy:** train a simple classifier using a train/test split.
+3. **Intermediate:** put imputation, encoding, and scaling inside a pipeline.
+4. **Advanced:** compare cross-validation results and tune a threshold on validation data.
+5. **Interview:** diagnose a suspiciously perfect score and design a group/time-aware split.
+6. **Real-world project:** create a model card and reproducible training/evaluation pipeline with monitoring, rollback, and human review.
+
+Before accepting a model, verify:
+- The target corresponds to a real decision and is measured correctly.
+- Features are available at prediction time.
+- The split reflects deployment.
+- Preprocessing is fitted only on training folds.
+- A baseline and relevant metrics are reported.
+- Error costs, subgroup results, and limitations are documented.
+- The model can be monitored, challenged, and safely withdrawn.
+
+## 27. Interview prompts, flashcards, mini quiz, and challenge
+
+**Interview prompts**
+- Explain empirical risk minimization and the role of a loss function.
+- Parameters versus hyperparameters?
+- Why can training accuracy increase while generalization gets worse?
+- When is group-aware or time-aware validation necessary?
+- What is the difference between discrimination/ranking and calibration?
+- Why is feature importance not a causal explanation?
+- What would you monitor after deployment?
+
+**Flashcards**
+- Q: What is regularization? A: A penalty or constraint that discourages overly complex fitted models.
+- Q: What is cross-validation? A: Repeated fitting/evaluation across folds of a development dataset.
+- Q: What is calibration? A: Agreement between predicted probabilities and observed frequencies.
+- Q: What is concept drift? A: A change in the relationship between inputs and target outcomes.
+- Q: Why persist preprocessing with a model? A: Inference must apply the same learned transformations as training.
+
+**Mini quiz**
+1. Why must a target-derived feature be treated with suspicion?
+2. What is the difference between a parameter and a hyperparameter?
+3. Why does a high ROC-AUC not guarantee calibrated probabilities?
+4. What split should you consider when customers contribute multiple rows?
+5. Why is an untrusted pickle model artifact dangerous?
+
+**Challenge: production-style model evaluation**
+
+Choose a non-sensitive, appropriately licensed dataset. Define a prediction moment and target. Build a baseline and a pipeline. Choose a split that mirrors deployment. Compare relevant metrics and inspect errors by subgroup. Record the dataset and environment versions. Write a model card describing intended use, out-of-scope use, limitations, monitoring, human oversight, and rollback conditions.
+
+## Official documentation
+
+- [scikit-learn: supervised learning](https://scikit-learn.org/stable/supervised_learning.html)
+- [scikit-learn: cross-validation](https://scikit-learn.org/stable/modules/cross_validation.html)
+- [scikit-learn: preprocessing](https://scikit-learn.org/stable/modules/preprocessing.html)
+- [scikit-learn: model evaluation](https://scikit-learn.org/stable/modules/model_evaluation.html)
+- [scikit-learn: calibration](https://scikit-learn.org/stable/modules/calibration.html)
+- [scikit-learn: model persistence](https://scikit-learn.org/stable/model_persistence.html)
+- [Google: Rules of Machine Learning](https://developers.google.com/machine-learning/guides/rules-of-ml)
