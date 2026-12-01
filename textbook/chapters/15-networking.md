@@ -124,7 +124,7 @@ Use a high-level HTTP client for application APIs. Use raw sockets when learning
 - [HTTP Semantics, RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)
 - [TLS 1.3, RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)
 
-## 13. Line-by-line worked lab: bounded HTTP read
+## 12. Line-by-line worked lab: bounded HTTP read
 
 ~~~python
 from urllib.request import Request, urlopen
@@ -162,7 +162,7 @@ A production client also needs an overall deadline, content-type checks, redirec
 3. What is SSRF and why does user-controlled URL fetching need controls?
 
 
-## 14. Worked execution trace: bounded retry with backoff
+## 13. Worked execution trace: bounded retry with backoff
 
 ~~~python
 import random
