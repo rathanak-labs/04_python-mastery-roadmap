@@ -158,3 +158,54 @@ Check row counts, missing data, and key uniqueness before grouping or joining. T
 1. Why can a many-to-many join increase row count?
 2. Why is pd.NA ambiguous in a boolean context?
 3. What checks should happen before analysis?
+
+## 14. Production-oriented worked lab: validate a dimension join
+
+A correct-looking aggregate can still be wrong when a join duplicates fact rows. Validate the relationship before trusting totals.
+
+~~~python
+import pandas as pd
+
+orders = pd.DataFrame(
+    [
+        {"order_id": 1, "product_id": "A", "quantity": 2},
+        {"order_id": 2, "product_id": "B", "quantity": 1},
+    ]
+)
+products = pd.DataFrame(
+    [
+        {"product_id": "A", "unit_price": 5.0},
+        {"product_id": "B", "unit_price": 8.0},
+    ]
+)
+
+if products["product_id"].duplicated().any():
+    raise ValueError("product_id must be unique")
+
+enriched = orders.merge(
+    products,
+    on="product_id",
+    how="left",
+    validate="many_to_one",
+    indicator=True,
+)
+if not enriched["_merge"].eq("both").all():
+    raise ValueError("some orders reference unknown products")
+
+enriched = enriched.drop(columns="_merge")
+enriched["revenue"] = enriched["quantity"] * enriched["unit_price"]
+assert len(enriched) == len(orders)
+print(enriched["revenue"].sum())  # 18.0
+~~~
+
+Execution walkthrough:
+1. Each DataFrame represents a different grain: one row per order versus one row per product.
+2. duplicated().any() checks that the dimension key is unique before joining.
+3. merge(validate="many_to_one") asks pandas to enforce the expected relationship; it fails rather than silently accepting duplicate product keys.
+4. indicator=True adds a temporary column identifying matched and unmatched rows.
+5. The explicit match check prevents missing product references from being mistaken for zero-priced products.
+6. Revenue is calculated only after the join has passed validation.
+7. The row-count assertion is a useful invariant for this many-orders-to-one-product join.
+
+In a real pipeline, log rejected records with their source identifiers and define whether the batch should fail or quarantine those records. Do not silently drop unmatched rows. This example requires pandas.
+
