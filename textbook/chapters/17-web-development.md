@@ -137,7 +137,7 @@ Use Flask when you want a small flexible WSGI framework, Django when you need an
 - [Django security](https://docs.djangoproject.com/en/5.2/topics/security/)
 - [OWASP API Security Top 10](https://owasp.org/www-project-api-security/)
 
-## 13. Line-by-line worked lab: keep business logic outside HTTP
+## 14. Line-by-line worked lab: keep business logic outside HTTP
 
 ~~~python
 from fastapi import FastAPI, HTTPException
@@ -192,7 +192,7 @@ This teaching sample omits persistence and authentication. Add both before treat
 3. Why is a modular monolith often a sensible starting point?
 
 
-## 14. Worked execution trace: test a service without starting HTTP
+## 15. Worked execution trace: test a service without starting HTTP
 
 ~~~python
 from dataclasses import dataclass
