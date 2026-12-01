@@ -97,3 +97,40 @@ Workflow run [Python quality #132](https://github.com/rathanak-labs/04_python-ma
 - Markdown validator: passed as part of the standard pytest run.
 
 The two skips in the minimal job are expected because pandas and Matplotlib are intentionally installed only in the optional-dependency job.
+
+
+## Third pass: local documentation links and semantic spot-checks
+
+### Local Markdown link integrity
+
+Added `tests/test_markdown_links.py`. It scans repository Markdown files and verifies that relative file targets exist. External URLs and fragment-only links are not treated as local files by this check.
+
+This catches moved or missing local documents and example files before a change is merged. It does not yet validate that every heading fragment exists at the destination.
+
+### Targeted technical spot-checks
+
+Reviewed representative code and explanations in Chapters 13–17 and 20–25, concentrating on algorithms, concurrency, HTTP retries, SQL transaction boundaries, FastAPI service boundaries, ML preprocessing, profiling, CPython internals, architecture boundaries, and production logging/configuration.
+
+The spot-check did not identify another confirmed correctness defect requiring a source edit. Specific nuances already documented in the chapters include:
+
+- BFS shortest-path reconstruction and the expected unweighted-graph assumption.
+- `asyncio.TaskGroup` usage against the project's Python 3.11 minimum.
+- Explicit synchronization for shared mutable state rather than relying on the GIL.
+- SQLite connection context-manager transaction behavior versus connection lifetime.
+- Parameterized SQL and affected-row checks for database invariants.
+- Separation of ML preprocessing fitting from test data.
+- Version/build qualification for CPython bytecode, reference counting, and GIL behavior.
+- Contextual fields stored on `LoggerAdapter` rather than relying on the Python 3.11 default `process()` behavior for call-specific `extra`.
+
+This is a targeted spot-check, not a substitute for a complete independent line-by-line review of every paragraph and every code fence.
+
+### Third-pass verification
+
+Workflow run [Python quality #135](https://github.com/rathanak-labs/04_python-mastery-roadmap/actions/runs/46692766418) completed successfully on commit `4053a593065e0f97a0ba50e0f6aadce12f622f0e`.
+
+- Ruff passed.
+- mypy reported no issues in 25 standalone example files.
+- Standard pytest: 27 passed, 2 expected optional-dependency skips.
+- Optional-dependency job: 25 standalone examples passed with all optional groups installed.
+- Markdown Python syntax validation passed.
+- Relative Markdown file-link validation passed.
