@@ -149,7 +149,7 @@ A line chart is appropriate because the categories are ordered months. For unrel
 
 ## 13. Production-oriented worked lab: create a reusable chart safely
 
-A plotting function should make its assumptions visible, return a figure for callers that need further customization, and avoid leaking open figures in batch jobs.
+A plotting function should make its assumptions visible and define who owns the figure's lifecycle. This example saves the artifact and closes the figure because it owns the complete save operation. If callers need further customization, use a separate API that returns the figure and clearly assigns responsibility for closing it.
 
 ~~~python
 from pathlib import Path
