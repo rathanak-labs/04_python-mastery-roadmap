@@ -134,3 +134,25 @@ Workflow run [Python quality #135](https://github.com/rathanak-labs/04_python-ma
 - Optional-dependency job: 25 standalone examples passed with all optional groups installed.
 - Markdown Python syntax validation passed.
 - Relative Markdown file-link validation passed.
+
+## Fourth pass: deep technical review of Chapters 01–05
+
+### Review scope
+
+Manually reviewed Chapters 01–05 for semantic accuracy, internal execution descriptions, memory/reference diagrams, complexity claims, implementation-specific qualifications, code-to-explanation consistency, and the progression of concepts across the first five chapters.
+
+### Findings and correction
+
+No confirmed Python-language correctness defect was found in the reviewed explanations or worked traces. The following technical points were checked and found consistent with Python's documented behavior:
+
+- Chapter 01: name binding versus object mutation, shallow-copy behavior, identity versus equality, truth testing, short-circuiting, float precision, and the distinction between Python language behavior and CPython memory management.
+- Chapter 02: iterator exhaustion, loop else behavior, short-circuit guards, pattern matching examples, and the early-exit search trace. The stated worst-case O(n), best-case O(1), and O(1) auxiliary-space bounds match the worked loop.
+- Chapter 03: one-time evaluation of default expressions, None sentinel behavior, LEGB lookup, closure retention, nonlocal rebinding, and constant-time counter operations.
+- Chapter 04: sys.modules caching, partially initialized modules during circular imports, package-relative imports, python -m execution, and the purpose and limits of __all__.
+- Chapter 05: __init__ versus allocation, instance/class attribute lookup, function descriptors and bound methods, dataclass default_factory, composition, and C3 method resolution order.
+
+One readability improvement was made in Chapter 02: the worked loop used match as a result-variable name. Although this is legal because match is a soft keyword in the relevant syntactic context, it can distract learners who are being introduced to structural pattern matching. The variable is now named matched_value; the program's behavior and complexity are unchanged.
+
+### Scope limitation
+
+This pass is a focused manual review of the first five chapters, not an exhaustive proof of every possible edge case. The automated Markdown Python-block test parses instructional code fences but deliberately does not execute all snippets, many of which are fragments or require setup. Later chapters remain to be reviewed at the same depth.
