@@ -72,3 +72,28 @@ Workflow run: [Python quality #124](https://github.com/rathanak-labs/04_python-m
 ## Audit conclusion
 
 The first pass found and corrected two static typing/example-quality issues, closed the CI gap for mypy, and normalized section numbering across the affected chapters. The final automated workflow passed. The remaining items are explicit coverage improvements rather than unresolved failures in the checks that ran.
+
+
+## Second pass: Markdown examples and optional dependencies
+
+### Markdown Python syntax validation
+
+Added `tests/test_markdown_python_blocks.py`. It walks all 25 chapter Markdown files, identifies fenced blocks labeled `python`, and passes each block to Python's AST parser. This validates syntax without executing instructional snippets that may intentionally require network access, environment variables, external services, or manual setup.
+
+The test also verifies that all 25 chapter files are present and that Markdown fences are properly closed.
+
+### Optional dependency CI job
+
+Added a separate `optional-examples` GitHub Actions job. It installs the declared `analysis`, `ml`, and `web` extras, then executes the 25 standalone textbook examples.
+
+This makes pandas and Matplotlib example execution part of CI rather than leaving those examples skipped in the minimal dependency job. The job also verifies that the optional dependency groups resolve together on Python 3.11.
+
+### Final second-pass verification
+
+Workflow run [Python quality #132](https://github.com/rathanak-labs/04_python-mastery-roadmap/actions/runs/46692167510) completed successfully on commit `e2ac140d4d5094b9f7d555922fc4e2d271c93a5d`.
+
+- Standard quality job: Ruff passed; mypy reported no issues in 25 standalone example files; pytest reported 26 passed and 2 skipped.
+- Optional dependency job: all 25 standalone examples passed with `.[analysis,ml,web]` installed.
+- Markdown validator: passed as part of the standard pytest run.
+
+The two skips in the minimal job are expected because pandas and Matplotlib are intentionally installed only in the optional-dependency job.
