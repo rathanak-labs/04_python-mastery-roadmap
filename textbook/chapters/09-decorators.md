@@ -169,3 +169,19 @@ assert multiply(3, 4) == 12
 8. The assertion checks that decoration did not alter the return contract.
 
 If the wrapper omitted return result, multiply would return None. The wrapper closure retains func, so the original function remains reachable.
+## Study checkpoint
+
+**Key takeaways**
+- A decorator is a callable transformation, not magic syntax.
+- Decorator syntax assigns the result of applying the decorator to the function.
+- wraps preserves useful metadata; wrappers must preserve return/exception semantics.
+
+**Flashcards**
+- Q: What is @decorator equivalent to? A: function = decorator(function).
+- Q: Why use functools.wraps? A: Preserve metadata and set __wrapped__.
+- Q: What is a parameterized decorator? A: A function that returns a decorator configured with arguments.
+
+**Mini quiz**
+1. Why should a wrapper return the original function's result?
+2. What is the order when two decorators are stacked?
+3. What must a decorator consider when wrapping an async function?

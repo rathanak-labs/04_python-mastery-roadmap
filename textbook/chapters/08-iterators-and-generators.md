@@ -165,3 +165,19 @@ print(first_two)  # [1, 4]
 8. The list contains only two requested outputs; later values remain unprocessed.
 
 The generator retains its local iterator and instruction position while suspended. The pipeline uses O(1) additional state aside from the source and consumer's outputs.
+## Study checkpoint
+
+**Key takeaways**
+- An iterable creates an iterator; an iterator remembers traversal state.
+- A generator suspends at yield and resumes on demand.
+- Laziness reduces intermediate storage but does not eliminate processing cost.
+
+**Flashcards**
+- Q: How does an iterator signal exhaustion? A: StopIteration.
+- Q: When does a generator body execute? A: As the generator is advanced, not fully when it is created.
+- Q: What does a suspended generator retain? A: Its frame state, locals, and instruction position.
+
+**Mini quiz**
+1. Why is an iterator usually single-pass?
+2. When is a list better than a generator?
+3. How can a suspended generator accidentally keep a resource alive?

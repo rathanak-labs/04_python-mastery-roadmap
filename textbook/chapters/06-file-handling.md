@@ -179,3 +179,19 @@ with path.open(encoding="utf-8") as stream:
 8. rstrip removes trailing whitespace/newline characters before printing.
 
 **Memory:** the stream buffer and current line are retained during iteration; no list of every line is constructed. Time is O(n) in bytes read; extra memory is bounded by buffering and the largest line.
+## Study checkpoint
+
+**Key takeaways**
+- Text is decoded bytes; binary mode exposes bytes directly.
+- Explicit encoding and pathlib make file handling more portable.
+- with makes resource lifetime visible and cleanup reliable.
+
+**Flashcards**
+- Q: Why specify UTF-8? A: To make byte/text decoding explicit and portable.
+- Q: What does with guarantee after successful entry? A: The context manager's exit protocol runs when leaving the block.
+- Q: When stream a file? A: When the whole input need not fit in memory.
+
+**Mini quiz**
+1. Why is splitting a CSV line on commas unsafe?
+2. What is the difference between a path and an open file object?
+3. What can atomic replacement protect against, and what does it not guarantee?

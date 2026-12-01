@@ -158,3 +158,19 @@ with managed_resource() as resource:
 8. Any exception from the body is re-raised unless the manager deliberately suppresses it.
 
 Expected output is acquire, resource, release. Use this pattern for scoped setup/cleanup; for a real resource, ensure the cleanup action itself is reliable and does not hide the original exception.
+## Study checkpoint
+
+**Key takeaways**
+- Context managers pair setup and teardown.
+- __exit__ receives exception details and can suppress an exception by returning truthy.
+- Context managers are useful beyond files: locks, transactions, and scoped settings.
+
+**Flashcards**
+- Q: Which methods implement the context-manager protocol? A: __enter__ and __exit__.
+- Q: Is __exit__ called if __enter__ fails? A: No, entry did not complete.
+- Q: What does a truthy __exit__ result mean? A: Suppress the exception from the with body.
+
+**Mini quiz**
+1. Why keep lock scope short?
+2. What belongs before and after yield in a contextmanager generator?
+3. Why should suppression of exceptions be rare and deliberate?

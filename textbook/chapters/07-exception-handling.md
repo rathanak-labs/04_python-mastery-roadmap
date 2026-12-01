@@ -176,3 +176,19 @@ assert parse_quantity("4") == 4
 8. The assertion checks the success path; add tests for "abc", "0", and "-1".
 
 The exception path is not the normal result path. Catch InvalidQuantity at the CLI/API boundary where a useful message or HTTP response can be produced.
+## Study checkpoint
+
+**Key takeaways**
+- Exceptions propagate by unwinding frames until a matching handler is found.
+- Catch specific errors and translate them with causal context.
+- Cleanup belongs in finally or a context manager, not a swallowed exception.
+
+**Flashcards**
+- Q: What does raise NewError(...) from exc do? A: Preserves the original cause.
+- Q: When does else run in try/except/else/finally? A: Only when the try suite completes without an exception.
+- Q: Should ordinary code catch BaseException? A: Generally no; it includes process-control exceptions.
+
+**Mini quiz**
+1. Why can returning from finally hide an exception?
+2. Where should an application log an unexpected failure?
+3. When is None a better result than an exception?
