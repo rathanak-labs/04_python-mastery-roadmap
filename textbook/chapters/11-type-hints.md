@@ -1,113 +1,121 @@
-# Chapter 11: Type Hints
+# Chapter 11 — Type Hints
+
+**Level:** Intermediate · **Prerequisites:** Chapters 01–10 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Use annotations to communicate contracts, model optional/union values, choose collection and callable types, define structural protocols, introduce generics, and understand the boundary between static analysis and runtime validation.
 
-## 1. Definition and mental model
-Annotations, built-in generics, unions, TypedDict, Protocol, TypeVar, and static checking. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why type hints exist
+Dynamic typing makes Python flexible, but large programs need help communicating what values a function expects and returns. Type hints add machine-readable metadata that editors, linters, and static type checkers can use. They improve navigation and refactoring confidence; they do not replace tests or runtime validation.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Type Hints provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+## 2. Basic annotations
 
-## 3. Python internals
-Annotations are metadata; Python generally does not enforce them at runtime. Static analyzers inspect possible values and operations.
+~~~python
+def greeting(name: str) -> str:
+    return f"Hello, {name}"
 
-Function/class objects expose annotation metadata; a type checker builds a static model without executing the program. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+def average(values: list[float]) -> float:
+    if not values:
+        raise ValueError("values cannot be empty")
+    return sum(values) / len(values)
+~~~
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+Annotations describe the intended contract. Python normally does not reject a call simply because the caller passes the wrong type. The runtime may execute until an operation fails, or it may accept a value that happens to support the needed operation.
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+## 3. Union and optional values
+A union describes alternatives. In modern Python, int | None means the value may be an integer or None:
 
-print(demonstrate("trace this call"))
-```
+~~~python
+def find_user(user_id: int) -> str | None:
+    if user_id == 1:
+        return "Ada"
+    return None
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+name = find_user(2)
+if name is not None:
+    print(name.upper())
+~~~
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+The explicit None check narrows the value for static analysis and makes the branch clear. Avoid using Optional when a value is not actually optional.
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+## 4. Collection and mapping types
+Use list[str] for a mutable list of strings, tuple[int, str] for a fixed-shape tuple, dict[str, int] for a mapping, and set[str] for unique strings. When a function only needs to read a sequence, collections.abc.Sequence may communicate a broader contract than list.
 
-## 7. Common mistakes and debugging
-Treating hints as validation, overusing Any, ignoring None, annotating implementation details instead of contracts.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+Prefer interfaces that express required behavior over concrete types when appropriate.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+## 5. Structural typing with Protocol
+Python's duck typing says that an object can be used if it provides the needed behavior. typing.Protocol lets a static type checker describe that structural contract:
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+~~~python
+from typing import Protocol
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+class SupportsSave(Protocol):
+    def save(self, value: str) -> None:
+        ...
 
-## 11. Real-world applications
-Library APIs, IDE support, safer refactoring, and collaboration.
+def persist(repository: SupportsSave, value: str) -> None:
+    repository.save(value)
+~~~
+
+A class does not need to inherit SupportsSave to satisfy the protocol structurally. This is useful for dependency inversion and test doubles. A Protocol is not automatically a runtime validator; runtime-checkable protocols provide limited runtime checks and should not be confused with full schema validation.
+
+## 6. Generics
+A generic function can preserve a relationship between input and output types:
+
+~~~python
+from typing import TypeVar
+
+T = TypeVar("T")
+
+def first(items: list[T]) -> T:
+    if not items:
+        raise ValueError("items cannot be empty")
+    return items[0]
+~~~
+
+The type variable means the returned item has the same element type as the input list. Generics become useful in reusable containers, utility functions, repositories, and APIs. Do not make a simple function generic if it adds no useful contract.
+
+## 7. Runtime validation is a separate concern
+Annotations are not a security boundary. External JSON, HTTP request bodies, environment variables, and database rows must be parsed and validated at runtime. Use explicit checks or a validation library where appropriate. Static typing can prevent many developer mistakes; it cannot prove that an untrusted client sent valid data.
+
+## 8. What happens internally
+Annotations are stored as metadata on functions/classes according to Python's annotation evaluation rules and version. Static analyzers inspect source and infer relationships; they do not need to run the program. Tools may differ in strictness and supported typing features. Avoid dynamic annotation expressions that are difficult for tooling to interpret.
+
+## 9. Common mistakes
+- Assuming annotations enforce runtime types.
+- Using Any everywhere, which removes much of the checking benefit.
+- Marking a value optional when it is never None.
+- Choosing concrete list when an API only needs Sequence or Iterable.
+- Using Protocol as a runtime schema validator.
+- Overengineering generic types before a real reuse requirement exists.
+
+## 10. Best practices
+Annotate public function inputs and returns first. Use precise types for domain boundaries. Keep Any localized and documented. Run a static checker in CI and agree on its configuration. Keep runtime validation at trust boundaries. Type hints should make code easier to understand, not create an unreadable type puzzle.
+
+## 11. Language comparison
+- **C:** static types are part of compilation and ABI; Python hints are generally optional metadata for tools.
+- **Java:** Java generics and interfaces are checked by the compiler; Python's checker runs separately from normal execution.
+- **JavaScript:** TypeScript adds a static type system over JavaScript; Python typing serves a related development-time role but does not transpile Python.
+- **PHP:** PHP supports declarations and runtime checks; Python annotations are not normally enforced by the interpreter.
 
 ## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+1. Annotate a small module's public API.
+2. Add None to a return union and handle it safely.
+3. Define a Protocol for a repository and implement two compatible classes.
+4. Write a generic first-item function.
+5. Introduce one deliberate type error and observe the static checker's diagnostic.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** type a small service layer using Protocol-based dependencies, explicit result/exception contracts, and a static checker. Keep external input validation separate from type annotations.
 
-## 14. Flashcards
-- **Core idea:** Type Hints — Annotations.
-- **Runtime:** Annotations are metadata; Python generally does not enforce them at runtime.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- Do type hints validate values at runtime?
+- What is the difference between nominal and structural typing?
+- When would you use Protocol?
+- What is a TypeVar?
+- Why prefer Sequence over list in some function signatures?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [typing module](https://docs.python.org/3/library/typing.html)
+- [PEP 484: Type Hints](https://peps.python.org/pep-0484/)
+- [PEP 544: Protocols](https://peps.python.org/pep-0544/)
+- [Python typing specification](https://typing.python.org/en/latest/)

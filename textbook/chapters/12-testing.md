@@ -1,113 +1,122 @@
-# Chapter 12: Testing
+# Chapter 12 — Testing
+
+**Level:** Intermediate · **Prerequisites:** Chapters 01–11 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Design tests around observable behavior, distinguish unit/integration/system tests, use unittest and pytest, manage fixtures and parametrization, isolate external dependencies, and interpret coverage responsibly.
 
-## 1. Definition and mental model
-Unit/integration tests, pytest, fixtures, parametrization, mocks, coverage, and property-based testing. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. Why tests exist
+Tests are executable checks of expected behavior. They provide fast feedback, document contracts, prevent regressions, and make refactoring safer. A passing test suite does not prove a program is correct; it provides evidence for the cases and properties actually tested.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Testing provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+## 2. Arrange, Act, Assert
+A clear test usually has three parts:
+- **Arrange:** construct the input and dependencies.
+- **Act:** call the behavior under test.
+- **Assert:** compare the result with the expected outcome.
 
-## 3. Python internals
-Tests execute code under controlled inputs and compare behavior to expectations. Fixture scope controls setup and teardown lifetimes.
+~~~python
+def apply_discount(price: float, rate: float) -> float:
+    if price < 0 or not 0 <= rate <= 1:
+        raise ValueError("invalid price or rate")
+    return price * (1 - rate)
 
-Test functions have frames, but imported modules and process state may be shared; fixture scope affects state lifetime. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+def test_apply_discount():
+    result = apply_discount(100, 0.2)
+    assert result == 80
+~~~
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+The test names the behavior and checks the public result. Avoid testing private implementation details unless there is a compelling reason.
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+## 3. Test boundaries and failures
+A useful suite checks ordinary values, boundaries, empty inputs, and invalid inputs:
 
-print(demonstrate("trace this call"))
-```
+~~~python
+import pytest
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+@pytest.mark.parametrize(
+    ("price", "rate", "expected"),
+    [(100, 0, 100), (100, 0.2, 80), (0, 0.5, 0)],
+)
+def test_valid_discount(price, rate, expected):
+    assert apply_discount(price, rate) == expected
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+def test_invalid_rate():
+    with pytest.raises(ValueError):
+        apply_discount(100, 1.5)
+~~~
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+Parametrization runs the same behavioral rule across multiple data sets. This reduces copy/paste and makes boundary coverage visible.
 
-## 7. Common mistakes and debugging
-Happy-path-only tests, excessive mocking, order dependence, flaky sleeps, equating coverage with correctness.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+## 4. Fixtures and cleanup
+A fixture creates reusable test setup and can manage cleanup:
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+~~~python
+import pytest
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+@pytest.fixture
+def sample_users():
+    return [{"name": "Ada"}, {"name": "Grace"}]
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+def test_user_count(sample_users):
+    assert len(sample_users) == 2
+~~~
 
-## 11. Real-world applications
-Regression prevention, CI, refactoring confidence, executable specifications.
+Fixtures can have function, class, module, package, or session scope. Wider scope reduces repeated setup but shares state across more tests; choose scope deliberately. Prefer function scope for mutable test data unless sharing is specifically intended.
+
+## 5. Unit, integration, and end-to-end tests
+- **Unit test:** exercises a small unit in isolation, often with dependencies replaced.
+- **Integration test:** verifies multiple components work together, such as a service and a real temporary database.
+- **End-to-end test:** exercises a user-visible workflow across the system.
+
+A healthy suite has many fast focused tests and a smaller number of broader integration/end-to-end tests. The exact ratio depends on the system.
+
+## 6. Mocks and fakes
+A fake is a lightweight working implementation, such as an in-memory repository. A mock records interactions and can assert that a call occurred. Use them to isolate slow or unreliable boundaries, not to mock every internal function. Excessive mocking can make tests pass while the real components fail to integrate.
+
+## 7. What test isolation means
+Tests should not depend on execution order, external network availability, local machine state, or data left by earlier tests. Use temporary directories, in-memory databases where suitable, deterministic clocks/random seeds, and cleanup fixtures. If a test touches a real external service, label it and manage credentials and environment explicitly.
+
+## 8. Common mistakes
+- Testing only happy paths.
+- Tests that rely on order or shared mutable state.
+- Mocking implementation details instead of external boundaries.
+- Flaky tests that sleep and hope for timing.
+- Huge tests with many unrelated assertions.
+- Treating line coverage as proof of correctness.
+- Catching all exceptions in the application just to make a test pass.
+
+## 9. Coverage, property tests, and mutation thinking
+Coverage reports which code ran, not whether assertions were meaningful. Property-based testing generates many inputs to test general invariants, such as sorting output is ordered and contains the same elements as the input. Mutation testing deliberately changes code to see whether tests detect the defect. These techniques complement example-based tests.
+
+## 10. Best practices and performance
+Keep tests deterministic and fast. Give each test one clear behavioral reason to fail. Prefer public contracts and realistic boundary data. Run linting, type checks, and tests in CI. Profile slow tests and avoid unnecessary global setup. A unit test should usually not depend on a live network or production database.
+
+Use unittest when you want a built-in framework and xUnit-style classes. Use pytest for concise tests, fixtures, parametrization, and a broad plugin ecosystem. Do not add a testing framework without a team or project need.
+
+## 11. Language comparison
+- **C:** tests often use frameworks such as CTest or Unity; test doubles are frequently explicit.
+- **Java:** JUnit has a familiar test-case and fixture model.
+- **JavaScript:** Jest/Vitest provide test runners and mocks; asynchronous test behavior must be awaited.
+- **PHP:** PHPUnit offers unit and integration test facilities.
 
 ## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+1. Write tests for a pure calculation function.
+2. Add parameterized normal, empty, and boundary cases.
+3. Test an expected exception.
+4. Use tmp_path to test file handling without leaving artifacts.
+5. Replace a repository dependency with an in-memory fake, then add one integration test with SQLite.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** establish a test suite for the inventory capstone. Include domain unit tests, database integration tests, API tests, and one end-to-end workflow. Explain what each test layer protects.
 
-## 14. Flashcards
-- **Core idea:** Testing — Unit/integration tests.
-- **Runtime:** Tests execute code under controlled inputs and compare behavior to expectations.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- Unit versus integration versus end-to-end?
+- What makes a test deterministic?
+- Fixture scope trade-offs?
+- Mock versus fake?
+- Why is coverage not correctness?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [unittest](https://docs.python.org/3/library/unittest.html)
+- [pytest documentation](https://docs.pytest.org/en/stable/)
+- [pytest parametrization](https://docs.pytest.org/en/stable/how-to/parametrize.html)
+- [pytest fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html)
