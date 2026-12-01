@@ -43,7 +43,12 @@ class PoolClosedError(RuntimeError):
 
 
 class AsyncWorkerPool:
-    """A single-use async worker pool with bounded pending work."""
+    """A single-use async worker pool with bounded pending work.
+
+    Submissions waiting for queue capacity are rejected when shutdown starts.
+    Jobs already admitted to the queue are drained on normal context exit and
+    cancelled by cancel() or exceptional context exit.
+    """
 
     def __init__(
         self,
@@ -74,6 +79,7 @@ class AsyncWorkerPool:
         self._accepting = False
         self._closed = False
         self._lifecycle_lock = asyncio.Lock()
+        self._shutdown_event = asyncio.Event()
         self._task_group: asyncio.TaskGroup | None = None
         self._entered = False
 
@@ -95,6 +101,7 @@ class AsyncWorkerPool:
         except BaseException:
             self._accepting = False
             self._closed = True
+            self._shutdown_event.set()
             import sys
 
             await group.__aexit__(*sys.exc_info())
@@ -107,10 +114,10 @@ class AsyncWorkerPool:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> bool:
-        self._accepting = False
         try:
             if exc_type is None:
-                await self._drain_and_stop()
+                if not self._closed:
+                    await self._drain_and_stop()
                 assert self._task_group is not None
                 await self._task_group.__aexit__(None, None, None)
             else:
@@ -119,6 +126,8 @@ class AsyncWorkerPool:
                 await self._task_group.__aexit__(exc_type, exc, traceback)
         finally:
             self._closed = True
+            self._accepting = False
+            self._shutdown_event.set()
         return False
 
     async def submit(self, operation: Callable[[], Awaitable[T]]) -> JobResult[T]:
@@ -134,16 +143,32 @@ class AsyncWorkerPool:
 
         loop = asyncio.get_running_loop()
         completion: asyncio.Future[JobResult[object]] = loop.create_future()
-        job = _Job(
-            str(uuid4()),
-            operation,  # Callable's result is safely widened to object for queue storage.
-            completion,
-        )
+        job = _Job(str(uuid4()), operation, completion)
 
         async with self._lifecycle_lock:
             if not self._accepting:
                 raise PoolClosedError("worker pool is not accepting jobs")
-            await self._queue.put(job)
+            enqueue_task = asyncio.create_task(self._queue.put(job))
+
+        shutdown_task = asyncio.create_task(self._shutdown_event.wait())
+        try:
+            done, _ = await asyncio.wait(
+                (enqueue_task, shutdown_task),
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if enqueue_task not in done:
+                enqueue_task.cancel()
+                await asyncio.gather(enqueue_task, return_exceptions=True)
+                raise PoolClosedError("worker pool shut down before the job was admitted")
+            await enqueue_task
+        except BaseException:
+            if not enqueue_task.done():
+                enqueue_task.cancel()
+                await asyncio.gather(enqueue_task, return_exceptions=True)
+            raise
+        finally:
+            shutdown_task.cancel()
+            await asyncio.gather(shutdown_task, return_exceptions=True)
 
         result = await asyncio.shield(completion)
         return JobResult(
@@ -172,25 +197,36 @@ class AsyncWorkerPool:
             if self._job_timeout is None:
                 value = await job.operation()
             else:
-                async with asyncio.timeout(self._job_timeout):
-                    value = await job.operation()
-        except TimeoutError:
-            result: JobResult[object] = JobResult(job_id=job.job_id, timed_out=True)
+                timeout_scope = asyncio.timeout(self._job_timeout)
+                try:
+                    async with timeout_scope:
+                        value = await job.operation()
+                except TimeoutError:
+                    if not timeout_scope.expired():
+                        raise
+                    result = JobResult[object](job_id=job.job_id, timed_out=True)
+                    if not job.completion.done():
+                        job.completion.set_result(result)
+                    return
         except asyncio.CancelledError:
             if not job.completion.done():
-                job.completion.set_exception(asyncio.CancelledError())
+                job.completion.cancel()
             raise
         except Exception as exc:
-            result = JobResult(job_id=job.job_id, error=exc)
+            result = JobResult[object](job_id=job.job_id, error=exc)
         else:
-            result = JobResult(job_id=job.job_id, value=value)
+            result = JobResult[object](job_id=job.job_id, value=value)
 
         if not job.completion.done():
             job.completion.set_result(result)
 
-    async def _drain_and_stop(self) -> None:
+    async def _stop_accepting(self) -> None:
         async with self._lifecycle_lock:
             self._accepting = False
+            self._shutdown_event.set()
+
+    async def _drain_and_stop(self) -> None:
+        await self._stop_accepting()
         await self._queue.join()
         for _ in self._workers:
             await self._queue.put(None)
@@ -198,8 +234,9 @@ class AsyncWorkerPool:
 
     async def cancel(self) -> None:
         """Force cancellation of active workers and still-queued submissions."""
-        async with self._lifecycle_lock:
-            self._accepting = False
+        if self._closed:
+            return
+        await self._stop_accepting()
 
         for worker in self._workers:
             worker.cancel()
@@ -212,7 +249,7 @@ class AsyncWorkerPool:
                 break
             try:
                 if job is not None and not job.completion.done():
-                    job.completion.set_exception(asyncio.CancelledError())
+                    job.completion.cancel()
             finally:
                 self._queue.task_done()
         self._closed = True
