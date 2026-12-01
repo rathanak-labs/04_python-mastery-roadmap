@@ -41,6 +41,7 @@ EXAMPLE_FILES = [
 OPTIONAL_DEPENDENCIES = {
     "18-18-data-analysis.py": "pandas",
     "19-19-visualization.py": "matplotlib",
+    "20-20-machine-learning-basics.py": "sklearn",
 }
 
 
