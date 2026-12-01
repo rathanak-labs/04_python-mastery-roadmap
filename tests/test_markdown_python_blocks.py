@@ -3,15 +3,15 @@
 import ast
 import re
 import unittest
-from pathlib import Path
+import pathlib
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 CHAPTERS = ROOT / "textbook" / "chapters"
 OPENING_FENCE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
 
 
-def python_code_blocks(path: Path):
+def python_code_blocks(path: pathlib.Path):
     """Yield (starting line, source) for fenced blocks labeled Python."""
     active_fence: str | None = None
     active_language = ""
