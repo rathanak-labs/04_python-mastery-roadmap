@@ -1,5 +1,6 @@
 from itertools import chain, islice, takewhile
 
+
 def running_totals(values):
     total = 0
     for value in values:
