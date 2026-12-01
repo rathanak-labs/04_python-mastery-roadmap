@@ -27,3 +27,48 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# Isolated package-import experiment: caching and relative imports.
+import importlib
+import sys
+import tempfile
+
+
+def verify_import_cache_and_package_context() -> None:
+    with tempfile.TemporaryDirectory() as temporary_directory:
+        root = Path(temporary_directory)
+        package = root / "sample_import_package"
+        package.mkdir()
+        (package / "__init__.py").write_text(
+            "from .helpers import add\n",
+            encoding="utf-8",
+        )
+        (package / "helpers.py").write_text(
+            "def add(left, right):\n"
+            "    return left + right\n",
+            encoding="utf-8",
+        )
+
+        sys.path.insert(0, temporary_directory)
+        try:
+            importlib.invalidate_caches()
+            first_import = importlib.import_module("sample_import_package")
+            second_import = importlib.import_module("sample_import_package")
+            helper_module = importlib.import_module(
+                "sample_import_package.helpers"
+            )
+
+            assert first_import is second_import
+            assert first_import.add is helper_module.add
+            assert first_import.add(2, 3) == 5
+        finally:
+            sys.path.remove(temporary_directory)
+            for module_name in tuple(sys.modules):
+                if module_name == "sample_import_package" or module_name.startswith(
+                    "sample_import_package."
+                ):
+                    del sys.modules[module_name]
+
+
+verify_import_cache_and_package_context()
