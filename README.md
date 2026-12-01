@@ -1,12 +1,13 @@
 # Python Mastery Roadmap
 
-A combined program for deep Python understanding, computer-science foundations, professional backend development, and advanced engineering.
+A combined textbook and hands-on engineering program for deep Python understanding, computer-science foundations, professional backend development, and advanced engineering.
 
 ## Start here
 1. Read [ROADMAP.md](ROADMAP.md) and [the learning method](docs/LEARNING-METHOD.md).
-2. Begin with [Module 01 — Python Fundamentals](curriculum/01-python-fundamentals/README.md).
-3. Track evidence in [PROGRESS.md](PROGRESS.md).
-4. Complete exercises and projects; do not advance on reading alone.
+2. Study the [Textbook Edition](textbook/README.md), beginning with [Chapter 01 — Python Fundamentals](textbook/chapters/01-python-fundamentals.md).
+3. Use the concise [25-module curriculum](curriculum/) as your progress map.
+4. Track evidence in [PROGRESS.md](PROGRESS.md).
+5. Complete exercises, tests, and portfolio projects; do not advance on reading alone.
 
 ## Five phases
 | Phase | Modules | Outcome |
@@ -18,11 +19,14 @@ A combined program for deep Python understanding, computer-science foundations, 
 | Advanced Engineering | 21–25 | Design, optimization, CPython, architecture, production |
 
 ## Repository map
-- curriculum — 25 structured lessons
-- exercises — progressive and interview practice
-- projects — portfolio projects from CLI to production capstone
-- assessments — quizzes, challenges, interview prompts, rubrics
-- resources and docs — references, study method, engineering standards
-- .github/workflows — automated quality checks
+- `textbook/` — 25 expanded study chapters, labs, and assessments
+- `curriculum/` — concise 25-module roadmap and worked examples
+- `exercises/` — progressive and interview practice
+- `projects/` — portfolio projects from CLI to production capstone
+- `assessments/` — quizzes, challenges, interview prompts, rubrics
+- `resources/` and `docs/` — references, study method, engineering standards
+- `.github/workflows/` — automated quality checks
 
-Each module includes definition, motivation, internals, syntax, memory/execution model, mistakes, best practices, performance, interview questions, applications, and exercises. See [topic-specific worked examples for all 25 modules](curriculum/MODULE-EXAMPLES.md) for focused runnable examples. Examples target Python 3.11+. Completion is evidence-based; use the progress tracker and assessment rubrics.
+Examples target Python 3.11+ unless noted. Licensed under the [MIT License](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md) and [engineering standards](docs/ENGINEERING-STANDARDS.md).
+
+**Learning rule:** explain the why, predict behavior, run code, test edge cases, and explain trade-offs. Reading alone is not mastery.
