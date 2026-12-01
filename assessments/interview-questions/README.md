@@ -1,3 +1,5 @@
 # Interview Questions
 
-Organize questions by fundamentals, language/runtime, data structures, OOP, typing/testing, SQL/APIs, concurrency, architecture, and CPython internals. Strong answers define the concept, explain why it exists, walk through an example, state trade-offs, and distinguish implementation details from language guarantees.
+Use the [interview practice set](../../exercises/interview/README.md).
+
+A strong answer follows definition, why, mechanism, example, edge cases, trade-offs. Coding: clarify, baseline, implement, test, analyze, improve. Explain what happens inside Python rather than reciting syntax.
