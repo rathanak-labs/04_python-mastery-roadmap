@@ -242,3 +242,333 @@ Do not assume a leading underscore prevents access. Python uses naming conventio
 **Practice extension:** add a `withdraw` method. Define behavior for zero, negative, and over-balance amounts. Write tests proving failed withdrawals leave the balance unchanged. Discuss whether insufficient funds should raise a domain exception or return a result object.
 
 **Complexity note:** attribute access and method binding are generally constant-time operations at the language level, but actual costs depend on descriptors, inheritance, and custom attribute hooks. Do not optimize these without profiling.
+
+
+## 14. Object construction: __new__ before __init__
+
+It is useful to separate two ideas that beginner explanations often merge:
+
+- **Creation/allocation:** obtain an instance object.
+- **Initialization:** configure that instance's state.
+
+For ordinary user-defined classes, calling the class delegates to its metaclass (usually type). The normal construction path calls __new__ to obtain an instance and, if the returned object is an instance of the class being called, calls __init__ to initialize it.
+
+~~~python
+class Ticket:
+    def __new__(cls, code: str):
+        print("allocate", cls.__name__)
+        return super().__new__(cls)
+
+    def __init__(self, code: str) -> None:
+        print("initialize", code)
+        self.code = code
+
+
+ticket = Ticket("A-17")
+assert ticket.code == "A-17"
+~~~
+
+Expected output:
+
+~~~text
+allocate Ticket
+initialize A-17
+~~~
+
+cls is the class being constructed. super().__new__(cls) delegates allocation to the next implementation in the method resolution order. __init__ receives the already-created instance as self; it must return None. Returning a different value from __init__ raises TypeError.
+
+Most application classes should not override __new__. It is useful for immutable types, controlled instance creation, or specialized construction patterns. Use __init__ for normal state initialization. This two-stage distinction is similar to separating allocation and initialization in lower-level languages, but Python's class-call machinery coordinates the steps.
+
+## 15. Attribute lookup: instance, class, and descriptors
+
+Attribute lookup is not simply "check the instance, then check the class." Descriptors can take precedence.
+
+For the default instance lookup path, the important order is:
+
+1. A **data descriptor** found on the class (for example, a property with a setter).
+2. The instance namespace, commonly obj.__dict__.
+3. A **non-data descriptor** or ordinary class attribute.
+4. If normal lookup fails, __getattr__ may provide a fallback.
+
+A data descriptor defines __set__ and/or __delete__ in addition to __get__. A function stored on a class is a non-data descriptor: its __get__ behavior creates a bound method when accessed through an instance. A property is a data descriptor.
+
+~~~python
+class Temperature:
+    def __init__(self, celsius: float) -> None:
+        self.celsius = celsius
+
+    @property
+    def celsius(self) -> float:
+        return self._celsius
+
+    @celsius.setter
+    def celsius(self, value: float) -> None:
+        if value < -273.15:
+            raise ValueError("below absolute zero")
+        self._celsius = value
+
+
+room = Temperature(21.0)
+room.__dict__["celsius"] = 999.0
+assert room.celsius == 21.0
+~~~
+
+The direct dictionary entry does not override the property because the property's data-descriptor behavior takes precedence. This example is for understanding lookup, not a recommendation to mutate __dict__ directly.
+
+**Memory and lookup picture**
+
+~~~text
+Temperature class
+  |-- celsius property (data descriptor)
+  |       |
+  |       +-- getter / setter
+  |
+room instance
+  |-- __dict__
+        |-- _celsius = 21.0
+        |-- celsius = 999.0  (shadowed by property)
+
+room.celsius
+      |
+      v
+property data descriptor
+      |
+      v
+getter reads room._celsius
+~~~
+
+__getattribute__ is the central hook for attribute access; overriding it carelessly can cause infinite recursion. Use __getattr__ when a fallback for missing attributes is sufficient. For most application code, ordinary attributes and properties are clearer than custom lookup hooks.
+
+## 16. Instance, class, and static methods
+
+The three common method forms communicate different relationships:
+
+~~~python
+class User:
+    default_role = "reader"
+
+    def __init__(self, name: str, role: str) -> None:
+        self.name = name
+        self.role = role
+
+    def describe(self) -> str:
+        return f"{self.name}: {self.role}"
+
+    @classmethod
+    def guest(cls, name: str) -> "User":
+        return cls(name, cls.default_role)
+
+    @staticmethod
+    def normalize_name(name: str) -> str:
+        return name.strip().title()
+
+
+guest = User.guest("  ada  ")
+assert guest.describe() == "ada: reader"
+assert User.normalize_name("  grace hopper ") == "Grace Hopper"
+~~~
+
+- An **instance method** receives the instance as its first argument by binding.
+- A **class method** receives the class as its first argument. It is useful for alternative constructors and behavior that should respect subclasses.
+- A **static method** receives no automatic instance or class argument. It is a function placed in the class namespace because it conceptually belongs near that class.
+
+Why use classmethod for guest? If a subclass calls SpecialUser.guest(...), cls refers to SpecialUser, so cls(...) constructs the subclass. A hard-coded User(...) would not preserve that polymorphic behavior.
+
+Do not use staticmethod merely to hide a general utility function inside a class. If the function has no conceptual relationship to the class, a module-level function is often clearer.
+
+## 17. Inheritance, C3 MRO, and cooperative super()
+
+Python's method resolution order (MRO) defines the order used to search base classes. For multiple inheritance, Python uses C3 linearization. It preserves local base-class ordering and a consistent monotonic order where possible; inconsistent hierarchies are rejected when the class is created.
+
+~~~python
+class Root:
+    def label(self) -> str:
+        return "root"
+
+
+class Left(Root):
+    def label(self) -> str:
+        return "left -> " + super().label()
+
+
+class Right(Root):
+    def label(self) -> str:
+        return "right -> " + super().label()
+
+
+class Combined(Left, Right):
+    def label(self) -> str:
+        return "combined -> " + super().label()
+
+
+assert Combined.mro() == [Combined, Left, Right, Root, object]
+assert Combined().label() == "combined -> left -> right -> root"
+~~~
+
+super() does not simply mean "call my parent." It means "continue lookup after the current class in this instance's MRO." That distinction is why Left can continue to Right when used in Combined, rather than jumping directly to Root.
+
+**Cooperative inheritance rules**
+- Every participating implementation should call super() consistently.
+- Method signatures must be compatible across the cooperative chain.
+- A method should not silently skip the next implementation.
+- Keep multiple inheritance focused on compatible behavior, often mixins.
+- Inspect ClassName.mro() when behavior is surprising.
+
+If a hierarchy is difficult to explain, composition may be the better design. Do not force unrelated classes into a shared inheritance tree merely to reuse implementation.
+
+## 18. Properties, invariants, and encapsulation
+
+A property lets a public attribute-like interface be backed by methods. It can validate assignments, compute a value, or preserve compatibility while an implementation changes.
+
+~~~python
+class Rectangle:
+    def __init__(self, width: float, height: float) -> None:
+        self.width = width
+        self.height = height
+
+    @property
+    def area(self) -> float:
+        return self.width * self.height
+
+    @property
+    def width(self) -> float:
+        return self._width
+
+    @width.setter
+    def width(self, value: float) -> None:
+        if value <= 0:
+            raise ValueError("width must be positive")
+        self._width = value
+
+    @property
+    def height(self) -> float:
+        return self._height
+
+    @height.setter
+    def height(self, value: float) -> None:
+        if value <= 0:
+            raise ValueError("height must be positive")
+        self._height = value
+~~~
+
+The property protects the invariant that dimensions stay positive. area is derived state, so callers cannot accidentally store a stale area after changing a dimension.
+
+A leading underscore is a convention, not access control. Double-leading-underscore name mangling reduces accidental name collisions in subclasses; it is not a security boundary. Encapsulation in Python is mainly about clear public APIs, controlled mutation, and documented conventions.
+
+Avoid properties that perform network requests, write to databases, or unexpectedly mutate large amounts of state. Attribute access looks cheap and simple to a caller; expensive actions are usually better represented by explicit methods such as load_report() or save().
+
+## 19. Dataclasses: generated behavior and limits
+
+Dataclasses reduce repetitive record code, but they do not remove the need to design invariants.
+
+~~~python
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True, slots=True)
+class LineItem:
+    sku: str
+    quantity: int
+    tags: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.sku:
+            raise ValueError("sku is required")
+        if self.quantity <= 0:
+            raise ValueError("quantity must be positive")
+
+
+item = LineItem("BOOK-1", 2)
+~~~
+
+- @dataclass generates methods such as __init__ and __repr__ according to its options.
+- default_factory creates a fresh mutable default for each instance.
+- frozen=True prevents ordinary reassignment of dataclass fields after initialization.
+- slots=True requests slot-based instance storage and can reduce per-instance dictionary overhead in suitable designs.
+- __post_init__ is called by the generated initializer and can enforce simple invariants.
+
+Important limits:
+- Type annotations are not runtime type validation. The example still needs explicit checks for quantity.
+- Frozen is shallow: item.tags.append("fragile") can still mutate the list held by a frozen instance.
+- Slots affect inheritance and dynamic attribute behavior; check compatibility before applying them broadly.
+- Dataclasses are excellent for records and value-like objects, but a large set of methods and complex lifecycle behavior may call for a regular class.
+
+## 20. Testing object behavior and choosing a design
+
+Test observable behavior and invariants rather than relying on private implementation details.
+
+~~~python
+def test_withdrawal_failure_does_not_change_balance():
+    account = BankAccount("Ada", 100)
+
+    try:
+        account.withdraw(150)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected insufficient-funds error")
+
+    assert account.balance == 100
+~~~
+
+The test checks an important state-transition property: a rejected operation leaves the object unchanged. In a real test suite, use the project's test framework and an exception assertion helper such as pytest.raises.
+
+**Design decision guide**
+- Choose a **function** for a stateless transformation.
+- Choose a **dataclass** for a mostly-data record with straightforward invariants.
+- Choose a **regular class** when state transitions, lifecycle, or behavior need a cohesive interface.
+- Choose **composition** when an object needs a collaborator that can be replaced or tested independently.
+- Choose **inheritance** when a subtype genuinely honors the behavioral contract of its base class.
+- Choose a **descriptor** when reusable attribute access behavior is needed across multiple classes; otherwise prefer properties.
+
+Object-oriented syntax does not change the complexity of the algorithm. If Cart.total() loops through n items, it is O(n) time regardless of whether the loop lives in a method or a function. Additional objects and indirection consume memory and can make debugging harder, so use the simplest abstraction that protects the domain's invariants.
+
+## 21. Additional labs, interview prompts, flashcards, and references
+
+**Labs**
+1. Implement withdraw() for BankAccount; test invalid, zero, exact-balance, and over-balance cases.
+2. Implement Temperature with a validating property and test the absolute-zero boundary.
+3. Build a three-class cooperative mixin hierarchy. Print the MRO and trace every super() call.
+4. Compare a dataclass record with a regular class that validates state transitions.
+5. Inject a fake repository into a service object and test it without disk or network access.
+6. Create a descriptor that validates positive numeric values, then compare it with a property.
+
+**Interview prompts**
+- What is the difference between __new__ and __init__?
+- What does a function's descriptor behavior do when accessed through an instance?
+- What is the difference between a data descriptor and a non-data descriptor?
+- Why can a property override a same-named entry in an instance dictionary?
+- What does super() actually search?
+- What problem does C3 linearization solve?
+- What are the differences between instance, class, and static methods?
+- Why is frozen=True not deep immutability?
+- When is composition preferable to inheritance?
+
+**Flashcards**
+- Q: What does __new__ do? A: It participates in obtaining the instance object before initialization.
+- Q: What does __init__ do? A: It initializes an already-created instance and returns None.
+- Q: What is a data descriptor? A: A descriptor defining __set__ and/or __delete__ in addition to __get__.
+- Q: What does a bound method retain? A: The underlying function and the instance it is bound to.
+- Q: What does super() mean? A: Continue attribute lookup after the current class in the instance's MRO.
+- Q: What does default_factory prevent? A: Accidental sharing of one mutable default between instances.
+- Q: Does a frozen dataclass deeply freeze its fields? A: No; referenced mutable objects can still mutate.
+
+**Mini quiz**
+1. Why does __init__ not allocate the instance?
+2. Which wins in normal lookup: a property data descriptor or an instance dictionary entry with the same name?
+3. Why can super() in one mixin call a sibling class in a multiple-inheritance hierarchy?
+4. Why might a property be a poor place for a database write?
+5. What can still change inside a frozen dataclass?
+6. If a method performs an O(n) loop, does making it a class method improve its asymptotic complexity?
+
+**Challenge — inventory domain model:** implement Product, StockItem, and InventoryService. Keep domain invariants explicit, use composition for the repository, inject a fake repository in tests, and decide whether any inheritance is justified. Include tests for rejected state transitions and explain the public API.
+
+**Official references**
+- [Data model: object creation and customization](https://docs.python.org/3/reference/datamodel.html#customizing-class-creation)
+- [Data model: implementing descriptors](https://docs.python.org/3/reference/datamodel.html#implementing-descriptors)
+- [Descriptor HOWTO](https://docs.python.org/3/howto/descriptor.html)
+- [Method Resolution Order (MRO) and C3](https://docs.python.org/3/howto/mro.html)
+- [Built-in super()](https://docs.python.org/3/library/functions.html#super)
+- [classmethod and staticmethod](https://docs.python.org/3/library/functions.html#classmethod)
+- [dataclasses](https://docs.python.org/3/library/dataclasses.html)
+- [Python tutorial: classes](https://docs.python.org/3/tutorial/classes.html)
