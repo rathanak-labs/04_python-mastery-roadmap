@@ -199,3 +199,25 @@ No additional confirmed correctness defects requiring edits were identified in C
 ### Scope limitation
 
 This pass does not claim exhaustive testing of every algorithm on adversarial inputs or every network edge case. The examples remain instructional and do not replace production concerns such as input validation, request deadlines, service-specific retry contracts, and full dependency integration tests.
+## Seventh pass: deep technical review of Chapters 16–20
+
+### Review scope
+
+Manually reviewed Chapters 16–20 for SQL transaction and connection semantics, web/API boundaries, pandas join cardinality, Matplotlib figure ownership, and ML evaluation/leakage claims.
+
+### Confirmed finding and correction
+
+**Chapter 19 — Figure lifecycle guidance contradicted the example.** The introduction to the production chart lab said the function should return a figure for caller customization, but the implementation returned None and closed the figure in a finally block. The prose now correctly describes this function as owning the save-and-close lifecycle, and explains that a separate API should return a figure when the caller is responsible for further customization and closing it.
+
+### Other technical checks
+
+- Chapter 16: parameter binding, constraints, conditional updates, row-count checks, explicit transaction rollback, and the distinction between SQLite connection and transaction lifetime.
+- Chapter 17: HTTP status semantics, request validation, authentication versus authorization, dependency lifetimes, CORS limitations, and separation of transport/service/domain responsibilities.
+- Chapter 18: NumPy view/copy caveats, pandas missing-value semantics, join cardinality validation, merge indicators, and row-count invariants.
+- Chapter 20: baseline construction, train/test separation, leakage-safe pipelines, stratified splitting, metric interpretation, and final-test-set discipline.
+
+No additional confirmed correctness defects requiring edits were identified in Chapters 16, 17, 18, or 20 during this focused review.
+
+### Scope limitation
+
+This is a targeted review of representative explanations and worked examples. It does not constitute a full reproducibility study across every optional dependency version, dataset, database engine, or web deployment configuration.
