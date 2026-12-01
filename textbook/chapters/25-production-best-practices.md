@@ -153,7 +153,7 @@ Use containers when they improve environment consistency and deployment operatio
 - [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
 - [The Twelve-Factor App](https://12factor.net/)
 
-## 13. Line-by-line worked lab: validate configuration and log safely
+## 14. Line-by-line worked lab: validate configuration and log safely
 
 ~~~python
 import logging
@@ -199,7 +199,7 @@ Production systems should use a secret manager or platform secret injection, lea
 2. What is the difference between logs, metrics, and traces?
 3. Why must retries be bounded and safe for the operation?
 
-## 14. Validate configuration as typed application input
+## 15. Validate configuration as typed application input
 
 Environment variables are strings. Parse and validate them once at startup instead of scattering os.getenv calls throughout business logic.
 
@@ -250,7 +250,7 @@ Why this design works:
 
 A production system should use a secret manager or a platform's secret injection facility for credentials, with scoped access, audit, rotation, and revocation. Configuration validation does not itself protect secrets.
 
-## 15. Structured logs and request context
+## 16. Structured logs and request context
 
 Logs should answer: what happened, where, when, and with what outcome? Keep sensitive values out of the log event. Add request context explicitly rather than relying on a global mutable variable.
 
@@ -283,7 +283,7 @@ LoggerAdapter attaches contextual fields to log records. The default formatter m
 
 Avoid high-cardinality metric labels such as user IDs, request IDs, or raw URLs. Put unique identifiers in logs/traces, not as unbounded metric dimensions.
 
-## 16. Safe boundaries: subprocesses, files, and network calls
+## 17. Safe boundaries: subprocesses, files, and network calls
 
 Prefer argument sequences with subprocess APIs:
 
@@ -306,7 +306,7 @@ For file access, resolve paths under an allowed root and reject paths that escap
 
 For HTTP clients, set connect/read or total timeouts as supported, validate TLS certificates, cap response sizes, restrict destinations when user input influences URLs, and define retry rules. A timeout means the caller stopped waiting; the remote operation may still have completed.
 
-## 17. Dependency and build supply-chain hygiene
+## 18. Dependency and build supply-chain hygiene
 
 - Declare direct dependencies and supported Python versions in pyproject.toml.
 - Use a lock file or constraints appropriate to the deployment process.
@@ -319,7 +319,7 @@ For HTTP clients, set connect/read or total timeouts as supported, validate TLS 
 
 A lock file improves repeatability but does not prove a dependency is safe. Review provenance, maintainers, license, known vulnerabilities, and whether the package is actually needed.
 
-## 18. Database change and deployment compatibility
+## 19. Database change and deployment compatibility
 
 A rolling deployment may run old and new application versions at the same time. A safe schema change often follows an expand-and-contract sequence:
 
@@ -331,7 +331,7 @@ A rolling deployment may run old and new application versions at the same time. 
 
 Do not combine a destructive migration and application rollout unless the deployment guarantees compatibility. Test migration duration, locking behavior, rollback/forward-repair strategy, and recovery against realistic data volumes.
 
-## 19. Health, readiness, and graceful shutdown
+## 20. Health, readiness, and graceful shutdown
 
 A liveness endpoint should answer whether the process is alive enough for the orchestrator to keep it running. It should not fail merely because a downstream service is temporarily unavailable, or it can create restart cascades.
 
@@ -345,7 +345,7 @@ A graceful shutdown sequence is:
 5. close database, network, and queue connections;
 6. flush logs/telemetry and exit.
 
-## 20. Practical lab: test configuration without touching the host environment
+## 21. Practical lab: test configuration without touching the host environment
 
 ~~~python
 def test_settings_loader():
@@ -379,7 +379,7 @@ def test_settings_reject_invalid_timeout():
 
 In a pytest project, use pytest.raises(ValueError) for the second test. The important design point is that configuration parsing is a pure function of the supplied mapping, which makes tests deterministic and avoids changing the developer machine's environment.
 
-## 21. Practical lab: write an incident runbook
+## 22. Practical lab: write an incident runbook
 
 A runbook should be actionable during stress. Example template:
 
@@ -413,7 +413,7 @@ what worked, and specific prevention actions with owners.
 
 A runbook must be adapted to the actual service: alert thresholds, dashboards, commands, access roles, rollback process, escalation contacts, and data-recovery steps should be verified before an incident.
 
-## 22. Backup, restore, and recovery objectives
+## 23. Backup, restore, and recovery objectives
 
 - **RPO (Recovery Point Objective):** the maximum acceptable amount of data loss measured in time.
 - **RTO (Recovery Time Objective):** the target time to restore service after a disruption.
@@ -422,7 +422,7 @@ For example, an RPO of 15 minutes means the recovery strategy must limit data lo
 
 A backup strategy must specify frequency, retention, encryption, access control, off-site or separate-account storage, integrity checks, and restoration steps. Schedule restore drills and record measured RPO/RTO. A successful backup job alone does not prove recoverability.
 
-## 23. Security and reliability review checklist
+## 24. Security and reliability review checklist
 
 - [ ] Required configuration is parsed and validated at startup.
 - [ ] Secrets are external, least-privileged, auditable, and rotatable.
@@ -438,7 +438,7 @@ A backup strategy must specify frequency, retention, encryption, access control,
 - [ ] Backups are restored in scheduled drills.
 - [ ] Rollback and incident runbooks are tested.
 
-## 24. Additional common mistakes
+## 25. Additional common mistakes
 
 - Treating a green CI run as proof of production safety.
 - Logging an exception object that contains credentials or full URLs with secrets.
@@ -450,7 +450,7 @@ A backup strategy must specify frequency, retention, encryption, access control,
 - Having backups without restore drills or a defined RPO/RTO.
 - Keeping incident procedures only in one person's memory.
 
-## 25. Mastery exercises
+## 26. Mastery exercises
 
 **Level 1 — Beginner**
 1. Move a hard-coded setting into an environment variable.
