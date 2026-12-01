@@ -1,13 +1,23 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 import pytest
+
+
+def async_test(function: Callable[..., Coroutine[Any, Any, Any]]) -> Callable[..., None]:
+    """Run a coroutine test without requiring a third-party pytest plugin."""
+    def wrapped(*args: Any, **kwargs: Any) -> None:
+        asyncio.run(function(*args, **kwargs))
+    return wrapped
+
 
 from exercises.solutions.advanced import AsyncWorkerPool, PoolClosedError
 
 
-@pytest.mark.asyncio
+@async_test
 async def test_pool_processes_jobs_and_respects_worker_limit() -> None:
     active = 0
     maximum_active = 0
@@ -32,7 +42,7 @@ async def test_pool_processes_jobs_and_respects_worker_limit() -> None:
     assert maximum_active <= 2
 
 
-@pytest.mark.asyncio
+@async_test
 async def test_job_exception_is_recorded_and_pool_continues() -> None:
     async def fail() -> None:
         raise ValueError("bad input")
@@ -46,7 +56,7 @@ async def test_job_exception_is_recorded_and_pool_continues() -> None:
     assert succeeded.value == "ok"
 
 
-@pytest.mark.asyncio
+@async_test
 async def test_timeout_is_reported_as_job_outcome() -> None:
     async with AsyncWorkerPool(job_timeout=0.01) as pool:
         result = await pool.submit(lambda: asyncio.sleep(1))
@@ -55,7 +65,7 @@ async def test_timeout_is_reported_as_job_outcome() -> None:
     assert not result.succeeded
 
 
-@pytest.mark.asyncio
+@async_test
 async def test_bounded_queue_applies_backpressure() -> None:
     started = asyncio.Event()
     release = asyncio.Event()
@@ -77,7 +87,7 @@ async def test_bounded_queue_applies_backpressure() -> None:
         await asyncio.gather(first, second, third)
 
 
-@pytest.mark.asyncio
+@async_test
 async def test_normal_exit_drains_accepted_work_and_rejects_new_work() -> None:
     completed: list[int] = []
 
@@ -94,7 +104,7 @@ async def test_normal_exit_drains_accepted_work_and_rejects_new_work() -> None:
         await pool.submit(lambda: _constant(None))
 
 
-@pytest.mark.asyncio
+@async_test
 async def test_cancel_cancels_active_and_queued_submissions() -> None:
     started = asyncio.Event()
     never = asyncio.Event()
@@ -119,7 +129,7 @@ async def test_cancel_cancels_active_and_queued_submissions() -> None:
     await pool.__aexit__(None, None, None)
 
 
-@pytest.mark.asyncio
+@async_test
 async def test_cancelled_submitter_does_not_cancel_job_completion() -> None:
     started = asyncio.Event()
     release = asyncio.Event()
