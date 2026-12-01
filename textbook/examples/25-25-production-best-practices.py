@@ -4,9 +4,9 @@ Demonstrates deterministic configuration parsing, safe log context, bounded
 retry decisions, readiness state, and graceful shutdown intent. It does not
 connect to real services or read secrets from the host environment.
 """
-from dataclasses import dataclass
 import logging
-from typing import Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
