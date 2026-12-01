@@ -264,3 +264,150 @@ Use the following decision process:
 - Is this the process or request boundary? Log unexpected failures once, with context, and return a safe external response.
 
 **Testing extension:** use `pytest.raises(UserFacingError)` to assert the public exception contract. Also inspect `exc.value.__cause__` to ensure the original `ValueError` remains attached. Avoid asserting full traceback text because it is often brittle across versions and environments.
+
+
+## 15. Anatomy of an exception object
+
+An exception is an object, not merely a printed error message. It carries its type and arguments and can acquire diagnostic context while propagating.
+
+Useful attributes include args, __traceback__, __cause__, __context__, __suppress_context__, and (Python 3.11+) __notes__. The exact internal layout of exception objects and traceback frames is implementation-specific; do not rely on CPython memory layouts in application code.
+
+~~~python
+try:
+    int("not-an-integer")
+except ValueError as exc:
+    assert exc.args
+    assert exc.__traceback__ is not None
+    exc.add_note("while loading the account configuration")
+    assert exc.__notes__ == ["while loading the account configuration"]
+~~~
+
+A traceback links the raise site with the active call path. In CPython, traceback objects reference frames, and frames retain references to local namespaces. Keeping an exception and its traceback alive can therefore keep otherwise-unneeded objects reachable. Avoid storing exception objects indefinitely in long-lived caches or global collections.
+
+## 16. Exception matching and handler order
+
+Python checks handlers from top to bottom and selects the first compatible handler. A handler for a base class also matches instances of its subclasses. Therefore, put more specific handlers before broader ones.
+
+~~~python
+try:
+    parse_age("unknown")
+except InvalidAgeError:
+    print("age is invalid")
+except ValueError:
+    print("some other value conversion failed")
+~~~
+
+Because InvalidAgeError subclasses ValueError, reversing these handlers makes the parent handler catch the subclass first. A broad except Exception placed first can similarly hide more specific handlers below it.
+
+A tuple of exception classes is useful when several failures genuinely share one recovery policy:
+
+~~~python
+try:
+    read_remote_value()
+except (TimeoutError, ConnectionError) as exc:
+    report_temporary_network_problem(exc)
+~~~
+
+## 17. Explicit cause, implicit context, and suppressed context
+
+- Explicit cause: raise HigherLevelError(...) from exc records exc in __cause__.
+- Implicit context: raising a new exception while handling another records the active exception in __context__.
+- Suppressed display context: raise PublicError(...) from None suppresses implicit context in the standard traceback display. It does not erase the context object.
+
+Use from None sparingly. It can be appropriate when lower-level details should not be exposed externally, but internal diagnostics may still need the original context.
+
+## 18. Exception groups and except* (Python 3.11+)
+
+Ordinary except handles one exception object at a time. ExceptionGroup represents multiple independent failures; except* handles matching subgroups.
+
+~~~python
+errors = ExceptionGroup(
+    "batch failed",
+    [ValueError("bad value"), TypeError("wrong type")],
+)
+
+try:
+    raise errors
+except* ValueError as group:
+    print("value failures:", len(group.exceptions))
+except* TypeError as group:
+    print("type failures:", len(group.exceptions))
+~~~
+
+Multiple except* clauses can run for one raised group because each handles its matching subgroup. Unmatched exceptions remain in a residual group and continue propagating. The bound value is itself a group containing the matching exceptions. Do not mix except and except* clauses in the same try statement.
+
+## 19. Context managers as exception-aware cleanup boundaries
+
+A context manager's __exit__(exc_type, exc_value, traceback) method runs when execution leaves the with body, including when the body raises. A truthy return suppresses the exception; a false value or None allows it to propagate.
+
+~~~python
+class AuditScope:
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+
+    def __enter__(self) -> "AuditScope":
+        self.events.append("enter")
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+        self.events.append("exit")
+        return False
+~~~
+
+Most resource managers should not suppress exceptions: cleanup should happen, and the original failure should remain visible. For dynamic acquisition of multiple resources, contextlib.ExitStack can register cleanup as each acquisition succeeds.
+
+## 20. Cancellation, process-control exceptions, and broad catches
+
+KeyboardInterrupt and SystemExit inherit from BaseException, not Exception. asyncio.CancelledError is also a BaseException subclass in modern Python. Consequently, except Exception does not normally swallow these control-flow signals, while except BaseException can.
+
+In asynchronous code, cleanup should run and cancellation should usually continue propagating. If you catch cancellation to clean up, re-raise it afterward unless the API has a deliberate cancellation policy. Swallowing cancellation can make shutdown hang or make callers believe work completed when it did not.
+
+Avoid bare except, except BaseException, except Exception: pass, and fabricated default return values that disguise failure. A broad catch can be justified at a process or request boundary when it logs the failure and converts it into a safe response without pretending success.
+
+## 21. Retry policy: transient failures are not all failures
+
+Retry only when a failure is plausibly transient and the operation is safe to repeat. A timeout after sending a payment request may mean the remote system completed the payment but the response was lost. Repeating a non-idempotent operation can duplicate side effects.
+
+A robust retry design specifies retryable exception types, idempotency guarantees, a finite attempt limit or deadline, backoff with jitter, and the final error/logging policy. Do not retry validation errors, permission failures, or programming bugs as if they were temporary network faults.
+
+## 22. Additional labs, interview prompts, and review
+
+**Labs**
+1. Inspect args, __cause__, __context__, and __traceback__ on representative exceptions.
+2. Order handlers for a subclass and its parent; predict which handler runs.
+3. Compare implicit context with an explicit cause.
+4. Add a note to an exception before re-raising it.
+5. Handle each type in an ExceptionGroup using except*.
+6. Prove context-manager cleanup runs when the body raises.
+7. Design a retry policy for a read-only request and explain why it may be unsafe for a payment.
+
+**Interview prompts**
+- What information does a traceback retain, and why can retaining one keep objects alive?
+- How does handler order interact with subclass matching?
+- Compare __cause__ and __context__.
+- What is the difference between except and except*?
+- Why should cancellation generally propagate after cleanup?
+- Why is retrying a timed-out write potentially dangerous?
+
+**Flashcards**
+- Q: What does raise X from Y set? A: The explicit cause, X.__cause__, to Y.
+- Q: What is implicit exception context? A: The exception being handled when a new exception is raised, recorded in __context__.
+- Q: Can multiple except* clauses run? A: Yes; each can handle a matching subgroup.
+- Q: Does a context manager always suppress an exception? A: No; its exit method must return a truthy value.
+- Q: Why not catch BaseException broadly? A: It includes process-control and cancellation signals that should usually propagate.
+
+**Mini quiz**
+1. Why should a subclass handler precede its parent-class handler?
+2. Does raise NewError(...) from None erase __context__?
+3. What happens to unmatched leaves in an exception group?
+4. What does a false return from __exit__ mean?
+5. Why can retrying a timed-out write create duplicate side effects?
+
+**Challenge:** implement a batch importer that collects row-validation failures into an ExceptionGroup, handles expected row errors separately from filesystem failures, adds diagnostic notes, and guarantees cleanup. Explain which failures are recoverable and which should propagate.
+
+**Official references**
+- [Built-in exceptions and exception groups](https://docs.python.org/3/library/exceptions.html)
+- [The raise statement and exception chaining](https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement)
+- [The try statement and except*](https://docs.python.org/3/reference/compound_stmts.html#the-try-statement)
+- [contextlib and ExitStack](https://docs.python.org/3/library/contextlib.html)
+- [asyncio exceptions and cancellation](https://docs.python.org/3/library/asyncio-exceptions.html)
