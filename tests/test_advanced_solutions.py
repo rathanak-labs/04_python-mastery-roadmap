@@ -6,15 +6,14 @@ from typing import Any
 
 import pytest
 
+from exercises.solutions.advanced import AsyncWorkerPool, PoolClosedError
+
 
 def async_test(function: Callable[..., Coroutine[Any, Any, Any]]) -> Callable[..., None]:
     """Run a coroutine test without requiring a third-party pytest plugin."""
     def wrapped(*args: Any, **kwargs: Any) -> None:
         asyncio.run(function(*args, **kwargs))
     return wrapped
-
-
-from exercises.solutions.advanced import AsyncWorkerPool, PoolClosedError
 
 
 @async_test
