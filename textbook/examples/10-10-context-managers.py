@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import AsyncIterator
 from contextlib import (
     ExitStack,
     asynccontextmanager,
@@ -7,6 +8,7 @@ from contextlib import (
     nullcontext,
     suppress,
 )
+from typing import Literal
 
 
 @contextmanager
@@ -32,7 +34,7 @@ class RecordingScope:
         self.events.append("enter")
         return self
 
-    def __exit__(self, exc_type, exc_value, traceback) -> bool:
+    def __exit__(self, exc_type, exc_value, traceback) -> Literal[False]:
         if exc_type is None:
             self.events.append("exit:success")
         else:
@@ -193,7 +195,7 @@ async_events: list[str] = []
 
 
 @asynccontextmanager
-async def async_scope():
+async def async_scope() -> AsyncIterator[str]:
     async_events.append("async-enter")
     try:
         yield "async-value"
