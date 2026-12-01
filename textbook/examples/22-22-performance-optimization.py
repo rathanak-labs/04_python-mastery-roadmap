@@ -5,9 +5,9 @@ portable performance guarantees.
 """
 import cProfile
 import pstats
-from timeit import repeat
 import tracemalloc
 from functools import lru_cache
+from timeit import repeat
 
 
 def membership_with_list(values: list[int], target: int) -> bool:
