@@ -120,13 +120,15 @@ async def test_cancel_cancels_active_and_queued_submissions() -> None:
 
 
 @pytest.mark.asyncio
-async def test_cancelled_submitter_does_not_break_queue_accounting() -> None:
+async def test_cancelled_submitter_does_not_cancel_job_completion() -> None:
     started = asyncio.Event()
     release = asyncio.Event()
+    completed: list[str] = []
 
     async def blocked() -> str:
         started.set()
         await release.wait()
+        completed.append("finished")
         return "done"
 
     async with AsyncWorkerPool(worker_count=1) as pool:
@@ -137,6 +139,8 @@ async def test_cancelled_submitter_does_not_break_queue_accounting() -> None:
             await submission
         release.set()
         await pool.join()
+
+    assert completed == ["finished"]
 
 
 @pytest.mark.parametrize(
