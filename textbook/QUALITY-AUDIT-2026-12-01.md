@@ -176,3 +176,26 @@ No confirmed correctness defect requiring a source edit was found in this group.
 ### Scope limitation
 
 This remains a focused manual review rather than exhaustive execution of every Markdown snippet or every third-party-library combination. The Markdown syntax CI parses Python fences without executing them. Chapters 11–25 remain for the same depth of review.
+## Sixth pass: deep technical review of Chapters 11–15
+
+### Review scope
+
+Manually reviewed Chapters 11–15 for typing semantics, test design, algorithmic complexity, concurrency/cancellation behavior, network protocol assumptions, retry safety, and consistency between code and explanatory claims.
+
+### Confirmed findings and corrections
+
+1. **Chapter 13 — BFS path-copy complexity.** The first shortest-path teaching implementation copies the complete path on each enqueue using path + [neighbor]. Although each vertex is discovered once and the graph traversal itself examines O(V + E) vertices/edges, those repeated path copies can add O(V²) time and O(V²) auxiliary space in the worst case. The explanation now states the combined O(V + E + V²) time and O(V²) space bounds and contrasts them with the parent-pointer implementation, which uses O(V + E) time and O(V) auxiliary space.
+
+2. **Chapter 15 — urllib HTTP error handling.** urllib.request.urlopen raises HTTPError for HTTP error responses such as 404 and 500, so those responses do not normally reach a subsequent response.status check. The bounded request example now catches HTTPError, translates it to a clearer RuntimeError, and preserves the original cause. The text explains the distinction between HTTPError responses and non-200 statuses returned normally.
+
+### Other technical checks
+
+- Chapter 11: annotation metadata, static checking versus runtime validation, Protocol structural compatibility, and TypeVar relationships.
+- Chapter 12: fixture scope/isolation, parametrization, expected-exception assertions, and the limits of coverage.
+- Chapter 14: coroutine creation versus scheduling, TaskGroup lifecycle, cancellation propagation, explicit synchronization, and the non-portability of GIL assumptions as an application synchronization strategy.
+
+No additional confirmed correctness defects requiring edits were identified in Chapters 11, 12, or 14 during this focused review.
+
+### Scope limitation
+
+This pass does not claim exhaustive testing of every algorithm on adversarial inputs or every network edge case. The examples remain instructional and do not replace production concerns such as input validation, request deadlines, service-specific retry contracts, and full dependency integration tests.
