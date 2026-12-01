@@ -9,6 +9,7 @@ import pytest
 from exercises.solutions.advanced import AsyncWorkerPool, PoolClosedError
 
 
+
 def async_test(function: Callable[..., Coroutine[Any, Any, Any]]) -> Callable[..., None]:
     """Run a coroutine test without requiring a third-party pytest plugin."""
     def wrapped(*args: Any, **kwargs: Any) -> None:
