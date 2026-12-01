@@ -247,3 +247,240 @@ The `else` suite belongs to the loop statement. It runs when the iterable is exh
 In the worst case, all n values are examined, so time is O(n). With an early match, the loop stops sooner; best-case work is O(1). The loop uses O(1) additional space because it keeps only a few scalar names and does not build a second collection.
 
 **Challenge:** change the program to return *all* values above the threshold. Explain why removing `break` is not enough unless the result is stored in a collection, and state the resulting time and space complexity.
+
+## 14. Truth testing: the protocol behind if
+
+An `if` statement does not require its condition to already be a Boolean. It asks Python to test the truth value of the object produced by the expression. This lets collections, numbers, and user-defined objects participate naturally in conditions.
+
+The truth-value testing rules are:
+
+1. If an object defines `__bool__()`, Python uses its result. It must be a Boolean.
+2. Otherwise, if it defines `__len__()`, zero means false and a nonzero length means true.
+3. If neither method is defined, the object is true by default.
+
+~~~python
+class ShoppingCart:
+    def __init__(self, items: list[str]) -> None:
+        self.items = items
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+
+empty_cart = ShoppingCart([])
+cart = ShoppingCart(["book"])
+
+print(bool(empty_cart))  # False
+print(bool(cart))        # True
+~~~
+
+**Line-by-line reasoning**
+
+- `class ShoppingCart` creates a new class object.
+- `__init__` stores the supplied list reference on the instance; it does not copy the list.
+- `__len__` exposes the number of items through Python's length protocol.
+- `bool(empty_cart)` finds no `__bool__`, so it consults `__len__`. The result is zero, therefore false.
+- `bool(cart)` obtains length one, therefore true.
+
+If a type defines both methods, `__bool__` takes precedence. A poorly designed `__bool__` can make an object truthy even when its length is zero, so choose semantics deliberately. In particular, do not implement truthiness as a shortcut for a complicated business query or an operation with side effects.
+
+### Short-circuiting is control flow, not just a Boolean formula
+
+The expressions `and` and `or` evaluate left to right and may return an operand rather than a normalized Boolean:
+
+~~~python
+def load_profile() -> dict[str, str] | None:
+    print("loading")
+    return {"name": "Ada"}
+
+
+profile = None
+name = profile and profile["name"]
+print(name)  # None; profile["name"] is not evaluated
+
+profile = load_profile()
+name = profile and profile["name"]
+print(name)  # Ada
+~~~
+
+When `profile` is `None`, `and` returns that falsey operand without evaluating the subscription. When the function returns a non-empty dictionary, Python evaluates the right operand and returns its value. This can be concise, but use explicit `if` statements when they make side effects or branching easier to understand.
+
+**Debugging tip:** when an expression raises unexpectedly, split a long condition into named intermediate values. This makes evaluation order visible and helps identify which operand ran.
+
+## 15. Build an iterable and an iterator
+
+An **iterable** is an object from which Python can obtain an iterator. An **iterator** is a stateful object that produces one item at a time and remembers where it is.
+
+The core protocol is:
+
+- `iter(value)` obtains an iterator.
+- `next(iterator)` requests the next item.
+- When no items remain, `next()` raises `StopIteration`.
+- A for-loop handles that exhaustion signal automatically.
+
+~~~python
+class Countdown:
+    def __init__(self, start: int) -> None:
+        self.start = start
+
+    def __iter__(self):
+        current = self.start
+        while current > 0:
+            yield current
+            current -= 1
+
+
+countdown = Countdown(3)
+iterator = iter(countdown)
+
+print(next(iterator))  # 3
+print(next(iterator))  # 2
+print(next(iterator))  # 1
+~~~
+
+This class is an iterable: each call to `iter(countdown)` creates a fresh generator iterator with its own local `current` state. The generator function's body starts when the iterator is advanced, not when the generator object is created. Each `yield` returns one value and suspends execution; the next `next()` resumes after that yield.
+
+### Execution picture
+
+~~~text
+countdown iterable
+      |
+      | iter(countdown)
+      v
+generator iterator A: current = 3
+      |
+   next()
+      v
+   yield 3  -- suspended
+      |
+   next()
+      v
+   yield 2  -- suspended
+      |
+   next()
+      v
+   yield 1  -- suspended
+      |
+   next()
+      v
+ function completes -> StopIteration
+~~~
+
+Notice the distinction between calling `iter(countdown)` twice and reusing one iterator:
+
+~~~python
+first = iter(countdown)
+second = iter(countdown)
+
+assert next(first) == 3
+assert next(first) == 2
+assert next(second) == 3
+~~~
+
+The two iterators have independent state because each generator invocation has its own suspended execution state. By contrast, calling `iter()` on an iterator usually returns that same iterator; iterators are consumed as they advance.
+
+### Why not return a list every time?
+
+A list stores all its elements. An iterator can compute or fetch the next value on demand. For a stream of n values, a materialized list usually needs O(n) additional storage; a simple generator can often use O(1) state, excluding the values retained by the caller and any resources held by the generator. Laziness is useful for large files, database cursors, and pipelines, but it also means errors may occur later during iteration and a one-shot iterator cannot be restarted without creating a new one.
+
+## 16. Collection mutation during iteration
+
+A list iterator tracks a position in the list; it does not iterate over an immutable snapshot. Removing an element shifts later elements left, so the iterator may advance past an element that has moved into the current position.
+
+~~~python
+numbers = [1, 2, 3, 4, 5]
+for number in numbers:
+    if number % 2 == 0:
+        numbers.remove(number)
+
+print(numbers)
+~~~
+
+This code may appear to work for simple inputs, but it is fragile because the collection is being structurally changed while its iterator is active. Prefer building a new collection:
+
+~~~python
+numbers = [1, 2, 3, 4, 5]
+odd_numbers = [number for number in numbers if number % 2 != 0]
+print(odd_numbers)  # [1, 3, 5]
+~~~
+
+Or, when in-place mutation is required, iterate over a shallow copy:
+
+~~~python
+numbers = [1, 2, 3, 4, 5]
+for number in numbers.copy():
+    if number % 2 == 0:
+        numbers.remove(number)
+~~~
+
+The shallow-copy approach is appropriate here because the operation changes the outer list structure, not the objects stored inside it. If nested mutable objects are themselves modified, a shallow copy does not isolate those nested objects.
+
+## 17. Structural pattern matching: patterns, captures, and guards
+
+A `match` statement compares a subject against patterns in order. The first successful case whose guard (if present) is true runs. Patterns are not arbitrary Boolean expressions; they describe structure and can bind names.
+
+~~~python
+def handle_message(message: object) -> str:
+    match message:
+        case {"kind": "greeting", "name": str(name)}:
+            return f"Hello, {name}"
+        case {"kind": "retry", "attempts": int(attempts)} if attempts < 3:
+            return "Retrying"
+        case {"kind": "retry", "attempts": int()}:
+            return "Retry limit reached"
+        case _:
+            return "Unsupported message"
+
+
+print(handle_message({"kind": "greeting", "name": "Ada"}))
+print(handle_message({"kind": "retry", "attempts": 2}))
+~~~
+
+**Important details**
+
+- The mapping patterns require the named keys but allow additional keys.
+- `str(name)` is a class pattern: it checks that the value is a string and binds it to `name`.
+- The guard `if attempts < 3` is evaluated only after its pattern succeeds.
+- The later retry case catches integer attempt counts not handled by the guarded case.
+- `_` is a wildcard pattern and does not bind a name.
+
+A bare name in a pattern is normally a capture pattern, not a comparison against an existing variable. For example, `case expected:` binds the subject to a new name called `expected`; it does not test equality with a variable named `expected`. Use a qualified value pattern such as `case Status.READY:` when you intend to compare against a constant-like attribute.
+
+Sequence patterns also do not treat strings and bytes as ordinary sequences to destructure. This avoids surprising character-by-character matches. Use `match` when the shape of data drives the alternatives; use `if/elif` for ordinary range checks and simple predicates.
+
+## 18. Additional exercises and interview practice
+
+### Exercises
+
+1. Implement a class with `__len__` and demonstrate its truth value for empty and non-empty state.
+2. Add `__bool__` to that class. Decide and document whether truth means “contains items” or “is ready for checkout.”
+3. Write an iterable that yields squares from 1 through n. Prove that two iterators have independent state.
+4. Write a generator that reads a text stream line by line and yields only non-empty normalized lines. Explain what happens if the consumer stops early.
+5. Remove all values below a threshold without mutating a list during iteration. Compare a comprehension, a copy-based loop, and a slice assignment.
+6. Parse a set of mapping-shaped commands with `match`, including malformed values and extra keys.
+
+### Interview prompts
+
+- What is the difference between an iterable and an iterator?
+- Why does a generator retain local state between `yield` operations?
+- What does Python do when a for-loop receives `StopIteration`?
+- What methods participate in truth-value testing, and which takes precedence?
+- Why can removing items from a list while iterating skip values?
+- What is the difference between a capture pattern and a value pattern?
+
+### Flashcards
+
+- Q: What does `iter(x)` request? A: An iterator for iterable x.
+- Q: What signals normal iterator exhaustion? A: `StopIteration`.
+- Q: Does `and` always return True or False? A: No; it returns one of its operands according to short-circuit evaluation.
+- Q: Which truth method takes precedence? A: `__bool__`, then `__len__` if `__bool__` is absent.
+- Q: Does `case expected:` compare with an existing variable? A: No; it is a capture pattern.
+- Q: Does a generator compute all yielded values when created? A: No; its body advances as the iterator is consumed.
+
+### Further reading
+
+- [Truth value testing](https://docs.python.org/3/library/stdtypes.html#truth-value-testing)
+- [Iterator types and the iterator protocol](https://docs.python.org/3/library/stdtypes.html#iterator-types)
+- [Generator expressions and yield](https://docs.python.org/3/reference/expressions.html#yield-expressions)
+- [PEP 634 — Structural Pattern Matching: Specification](https://peps.python.org/pep-0634/)
+- [PEP 636 — Structural Pattern Matching: Tutorial](https://peps.python.org/pep-0636/)
