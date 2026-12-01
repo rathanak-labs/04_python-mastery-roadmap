@@ -2,7 +2,7 @@
 
 Level 1 Beginner: variables, conversions, formatted output, input validation, branches, loops, accumulators, small functions.
 
-Level 2 Easy: package scripts, JSON/CSV, custom exceptions, comprehensions, iterators, generators.
+Level 2 Easy: package scripts, JSON/CSV, custom exceptions, comprehensions, iterators, generators. See the [Easy Practice Set](easy/README.md) for the explicit reference exercise contracts and solutions.
 
 Level 3 Intermediate: decorators, context managers, type hints, pytest fixtures, stacks, queues, binary search, BFS/DFS, resilient HTTP client, transactional repository.
 
