@@ -189,3 +189,340 @@ assert repeat_text.__annotations__["return"] is str
 **Boundary rule:** annotations help developers reason about trusted program code. They do not validate JSON, HTTP payloads, environment variables, or database values. Parse and validate external data before treating it as a domain object.
 
 **Practice extension:** run a static checker on the example, observe the diagnostic, then add a runtime validation function for untrusted input. Explain why the static check and runtime check protect different boundaries.
+
+
+## 15. Any, object, and unknown values
+
+`Any` means the type checker should permit operations without checking their compatibility. It is an escape hatch: values typed as `Any` can flow into and out of almost any type without useful diagnostics.
+
+`object` means any Python object, but it does not promise that a particular operation is supported. A value typed as `object` must be narrowed or checked before using type-specific operations.
+
+~~~python
+from typing import Any
+
+def unchecked(value: Any) -> str:
+    return value.upper()  # accepted by a checker, may fail at runtime
+
+def safe_description(value: object) -> str:
+    if isinstance(value, str):
+        return value.upper()
+    return repr(value)
+~~~
+
+Use `object` for values whose type is genuinely unknown but should remain type-safe. Use `Any` only at dynamic boundaries or when a library's typing is incomplete, and contain it as close to that boundary as possible.
+
+## 16. Callable types and callback contracts
+
+Use `Callable` when a function accepts another callable. Its parameter list and return type describe the callback contract.
+
+~~~python
+from collections.abc import Callable
+
+def apply_twice(
+    operation: Callable[[int], int],
+    value: int,
+) -> int:
+    return operation(operation(value))
+~~~
+
+`Callable[[int], int]` means a callable accepting one integer argument and returning an integer. For callbacks with complex signatures, overloaded call behavior, or generic relationships, a Protocol with a `__call__` method can express a richer contract.
+
+Remember that a callable can be a function, bound method, or callable instance; the contract is about the call behavior, not the object's concrete class.
+
+## 17. TypedDict, Literal, and domain-specific values
+
+A normal `dict[str, object]` says little about which keys are expected. `TypedDict` describes a dictionary with a known set of string keys and per-key value types.
+
+~~~python
+from typing import NotRequired, TypedDict
+
+class UserPayload(TypedDict):
+    user_id: int
+    name: str
+    nickname: NotRequired[str]
+~~~
+
+A TypedDict is a static description; at runtime the value is still an ordinary dictionary. Validate external JSON before treating it as a `UserPayload`.
+
+`Literal` restricts a value to specific constants:
+
+~~~python
+from typing import Literal
+
+Mode = Literal["read", "write"]
+
+def open_mode(mode: Mode) -> None:
+    ...
+~~~
+
+`NewType` can distinguish semantically different values that share the same runtime representation:
+
+~~~python
+from typing import NewType
+
+UserId = NewType("UserId", int)
+OrderId = NewType("OrderId", int)
+~~~
+
+Static tools treat these as distinct nominal types, helping prevent accidental interchange. At runtime, a NewType call returns the original value; it does not create a wrapper object or validate the integer.
+
+## 18. Type aliases, Final, and ClassVar
+
+A type alias gives a reusable name to a type expression. On Python 3.11, a conventional alias is assigned directly:
+
+~~~python
+Coordinates = tuple[float, float]
+UserRecord = dict[str, str | int]
+~~~
+
+`Final` tells static tools that a name should not be reassigned (or overridden, depending on context). `ClassVar` marks a class-level attribute rather than a per-instance dataclass field.
+
+~~~python
+from typing import ClassVar, Final
+
+DEFAULT_TIMEOUT: Final[float] = 3.0
+
+class Counter:
+    instances: ClassVar[int] = 0
+~~~
+
+These are primarily static contracts. Python does not generally prevent reassignment or mutation at runtime because of these annotations.
+
+## 19. TypeVar, bounds, constraints, and generic classes
+
+A `TypeVar` expresses a relationship between positions in a type signature. It can be unconstrained, bounded by a base type or protocol, or constrained to a finite set of types.
+
+~~~python
+from typing import TypeVar
+
+T = TypeVar("T")
+Number = TypeVar("Number", int, float)
+Comparable = TypeVar("Comparable", bound="SupportsLessThan")
+~~~
+
+- An unconstrained `T` can represent one consistent type chosen for a call.
+- A constrained type variable must resolve to one of its listed constraints.
+- A bounded type variable can be any subtype of its upper bound.
+
+A generic class carries a type parameter across its attributes and methods:
+
+~~~python
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+class Box(Generic[T]):
+    def __init__(self, value: T) -> None:
+        self.value = value
+
+    def get(self) -> T:
+        return self.value
+~~~
+
+A `Box[int]` communicates that its value is an integer; a `Box[str]` communicates that its value is a string. The generic parameter is a static relationship, not automatic runtime enforcement.
+
+## 20. ParamSpec and decorators that preserve signatures
+
+A decorator that accepts and forwards arbitrary arguments should preserve the wrapped callable's parameter types. `ParamSpec` captures a callable's parameter specification; `TypeVar` captures its return type.
+
+~~~python
+from collections.abc import Callable
+from functools import wraps
+from typing import ParamSpec, TypeVar
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+def logged(function: Callable[P, R]) -> Callable[P, R]:
+    @wraps(function)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        print("calling", function.__name__)
+        return function(*args, **kwargs)
+    return wrapper
+~~~
+
+Without ParamSpec, a decorator often degrades the wrapped function's static signature to `Callable[..., Any]`. ParamSpec helps preserve the argument contract through the wrapper. It does not change the runtime argument-binding rules.
+
+For decorators that add or remove a leading parameter, `Concatenate` can model that transformation. Use these tools when building reusable decorator libraries; avoid introducing them into a one-off wrapper if a simpler annotation remains clear.
+
+## 21. Overloads and implementation contracts
+
+`@overload` lets a function publish multiple call signatures to static tools while keeping one runtime implementation.
+
+~~~python
+from typing import overload
+
+@overload
+def parse_value(value: str) -> int: ...
+
+@overload
+def parse_value(value: bytes) -> int: ...
+
+def parse_value(value: str | bytes) -> int:
+    return int(value)
+~~~
+
+Overload declarations do not create multiple runtime functions. They describe accepted call relationships; the final implementation must support all declared overloads. Type checkers verify callers against overload signatures and inspect the implementation for compatibility.
+
+Use overloads when the return type depends on the input shape in a way a union alone cannot express. Avoid overloads that differ only in details that do not help callers.
+
+## 22. Type narrowing and user-defined guards
+
+A type checker can narrow a union after a test such as `isinstance`, `is None`, membership checks, or a recognized predicate.
+
+~~~python
+def render(value: str | bytes) -> str:
+    if isinstance(value, bytes):
+        value = value.decode("utf-8")
+    return value.upper()
+~~~
+
+For reusable predicates, `TypeGuard` can tell a checker that a true result narrows the argument to a more specific type:
+
+~~~python
+from typing import TypeGuard
+
+def is_string_list(value: list[object]) -> TypeGuard[list[str]]:
+    return all(isinstance(item, str) for item in value)
+~~~
+
+A guard's annotation is a promise to the type checker. The implementation must actually establish the claimed condition. A false or incomplete predicate can make later code unsound.
+
+Python 3.13 adds `TypeIs` in the standard typing module; for Python 3.11/3.12, use the supported typing_extensions version if that feature is needed. Do not write version-specific imports without accounting for the project's minimum Python version.
+
+## 23. Protocols, variance, and substitutability
+
+Protocols express structural contracts. A read-only protocol can often be safely covariant in its produced type; a mutable container generally cannot be covariant because callers could write an incompatible value through a wider reference.
+
+~~~python
+from typing import Protocol, TypeVar
+
+T_co = TypeVar("T_co", covariant=True)
+
+class Reader(Protocol[T_co]):
+    def read(self) -> T_co:
+        ...
+~~~
+
+Variance describes how subtyping relationships between type arguments affect the relationship between parameterized types:
+
+- **Covariant:** a subtype argument can be substituted in the same direction, appropriate for producers.
+- **Contravariant:** the direction reverses, appropriate for consumers.
+- **Invariant:** neither direction is allowed, common for mutable containers.
+
+Use variance only when the abstraction's operations justify it. Incorrect variance declarations weaken the model of safe substitution. A protocol with both reading and writing generally cannot be covariant in the same type parameter.
+
+## 24. Annotated, Self, and runtime annotation behavior
+
+`Annotated[T, metadata]` attaches metadata to a type while retaining the underlying type `T` for tools that do not interpret that metadata.
+
+~~~python
+from typing import Annotated
+
+Port = Annotated[int, "TCP port in the range 1..65535"]
+~~~
+
+The string here is illustrative metadata, not a validator. Frameworks may define their own metadata conventions; plain Python does not automatically enforce them.
+
+`Self` (Python 3.11+) represents the current class in method signatures, especially fluent methods and alternative constructors:
+
+~~~python
+from typing import Self
+
+class Query:
+    def where(self, condition: str) -> Self:
+        self.condition = condition
+        return self
+~~~
+
+Annotation evaluation has evolved across Python versions. In Python 3.11, annotations are normally evaluated when the definition executes unless postponed with `from __future__ import annotations`; postponed annotations are stored in a stringized form. Newer Python versions continue evolving lazy annotation evaluation. When a framework needs evaluated hints, prefer `typing.get_type_hints` over assuming the raw `__annotations__` representation. Be aware that evaluating forward references may require the correct global and local namespaces.
+
+Do not evaluate untrusted annotation expressions as if they were harmless data. Annotation metadata is not a security boundary.
+
+## 25. Static checking workflow and project policy
+
+Type hints become most valuable when the team runs a checker consistently. Common choices include mypy and Pyright; they have overlapping goals but may differ in inference, defaults, and supported features.
+
+A practical workflow:
+
+1. Set the supported Python version and checker configuration in project metadata/configuration.
+2. Start with public module boundaries and high-value domain logic.
+3. Run the checker locally and in continuous integration.
+4. Treat new errors as part of code review, not as optional cleanup.
+5. Keep third-party stubs and dependency versions deliberate.
+6. Use strictness incrementally rather than hiding errors with broad `Any` or blanket ignores.
+7. Add runtime validation for untrusted input regardless of static-checker coverage.
+
+A `# type: ignore` should be narrow, justified, and preferably tied to a specific diagnostic code. Comments such as "type: ignore because it is hard" conceal defects and make future maintenance harder.
+
+## 26. Debugging type errors
+
+When a checker reports an error:
+
+1. Read the complete diagnostic, including the expression and inferred types.
+2. Identify the type the checker inferred and the type the operation requires.
+3. Check whether the value can actually be None or another union member.
+4. Narrow the value with a real runtime check rather than an unsafe cast.
+5. Decide whether the function signature is too narrow or the caller is incorrect.
+6. If a cast is necessary, document the invariant that makes it safe.
+7. Re-run the checker and tests after the smallest correction.
+
+`cast(T, value)` changes the type a static checker assumes; it does not convert or validate the runtime value. Prefer narrowing and parsing over casting.
+
+## 27. Performance, readability, and when not to add types
+
+Annotations have a small runtime metadata footprint, but static type checking happens as a separate development tool and does not add a runtime check to every function call. The largest costs are often human: complex aliases, deeply nested generics, and overuse of advanced typing features can make code harder to read.
+
+Type public boundaries, domain models, and complicated data transformations. Consider leaving obvious local variables unannotated when inference is clear. Do not force every expression to have an explicit annotation. Optimize for useful contracts and maintainability, not annotation count.
+
+## 28. Extended labs, interview prompts, flashcards, quiz, and challenge
+
+**Labs**
+1. Refactor a function typed with `Any` to use `object` and explicit narrowing.
+2. Define a TypedDict for an external payload, then write a runtime parser that validates every field.
+3. Implement a generic `Box[T]` and test its static behavior with two types.
+4. Write a decorator using ParamSpec and TypeVar; verify that a checker preserves its wrapped signature.
+5. Define overloads for a function whose return type depends on a literal argument.
+6. Create a Protocol for a read-only repository and implement it with two unrelated classes.
+7. Use TypeGuard to validate a list of strings, and test empty and mixed lists.
+8. Introduce one safe and one unsafe cast; explain the runtime difference.
+
+**Interview prompts**
+- How do `Any` and `object` differ?
+- Why do type hints not validate external JSON?
+- What relationship does a TypeVar express?
+- When is a Protocol better than a base class?
+- Why is a mutable generic container usually invariant?
+- What does ParamSpec preserve in a decorator?
+- How do overload declarations differ from runtime dispatch?
+- What does cast do—and what does it not do?
+- What are the risks of evaluating annotations?
+
+**Flashcards**
+- Q: What does Any mean to a checker? A: Permit operations without normal type checking.
+- Q: What does object mean? A: Any Python object, but operations require narrowing.
+- Q: What does TypedDict describe? A: A dictionary shape with named keys and per-key types.
+- Q: Does NewType create a runtime wrapper? A: No, it returns the original value at runtime.
+- Q: What does ParamSpec preserve? A: A callable's parameter specification through higher-order functions.
+- Q: What does cast do? A: Changes the static assumption; it does not validate or convert the value.
+- Q: What is variance? A: How subtyping of type arguments affects subtyping of parameterized types.
+
+**Mini quiz**
+1. Why is object safer than Any for unknown input?
+2. Why does a TypedDict still need runtime parsing at a trust boundary?
+3. What is the difference between a constrained and bounded TypeVar?
+4. Why can a decorator using Callable[..., Any] lose useful signature information?
+5. Why is a TypeGuard implementation responsible for proving its claim?
+6. What happens at runtime when a NewType is called?
+7. Why is a type: ignore comment not a runtime fix?
+
+**Challenge — typed service boundary:** build a small service that accepts untrusted mapping data, validates it into a TypedDict or dataclass domain object, calls a Protocol-based repository, and returns a typed result. Add a generic in-memory repository, a decorator that preserves signatures with ParamSpec, and static-checker tests. Demonstrate that malformed external data is rejected at runtime even though the static types are correct.
+
+**Official references**
+- [typing module](https://docs.python.org/3/library/typing.html)
+- [Python typing specification](https://typing.python.org/en/latest/)
+- [PEP 484 — Type Hints](https://peps.python.org/pep-0484/)
+- [PEP 544 — Protocols](https://peps.python.org/pep-0544/)
+- [PEP 589 — TypedDict](https://peps.python.org/pep-0589/)
+- [PEP 612 — ParamSpec](https://peps.python.org/pep-0612/)
+- [PEP 647 — TypeGuard](https://peps.python.org/pep-0647/)
