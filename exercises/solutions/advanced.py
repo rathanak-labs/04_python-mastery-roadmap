@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from types import TracebackType
 from typing import Generic, TypeVar
 from uuid import uuid4
 
@@ -42,14 +43,7 @@ class PoolClosedError(RuntimeError):
 
 
 class AsyncWorkerPool:
-    """A single-use async worker pool with bounded pending work.
-
-    Queue capacity bounds pending queue entries, not active jobs or producer
-    tasks. Applications should bound concurrent submitters too.
-
-    Normal context exit drains accepted jobs. cancel() is the explicit forced
-    shutdown operation: it cancels active jobs and settles queued submissions.
-    """
+    """A single-use async worker pool with bounded pending work."""
 
     def __init__(
         self,
@@ -103,11 +97,18 @@ class AsyncWorkerPool:
         except BaseException:
             self._accepting = False
             self._closed = True
-            await group.__aexit__(*__import__("sys").exc_info())
+            import sys
+
+            await group.__aexit__(*sys.exc_info())
             raise
         return self
 
-    async def __aexit__(self, exc_type: object, exc: object, traceback: object) -> bool:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> bool:
         self._accepting = False
         try:
             if exc_type is None:
@@ -138,15 +139,19 @@ class AsyncWorkerPool:
 
         loop = asyncio.get_running_loop()
         completion: asyncio.Future[JobResult[T]] = loop.create_future()
-        job = _Job(str(uuid4()), operation, completion)
+        # The queue's erased payload type is object; the Future preserves T
+        # for the submitting caller.
+        job: _Job[object] = _Job(
+            str(uuid4()),
+            operation,  # type: ignore[arg-type]
+            completion,  # type: ignore[arg-type]
+        )
 
         async with self._lifecycle_lock:
             if not self._accepting:
                 raise PoolClosedError("worker pool is not accepting jobs")
             await self._queue.put(job)
 
-        # shield prevents cancellation of this caller from cancelling the
-        # shared completion future while the worker still owns the queued job.
         return await asyncio.shield(completion)
 
     async def join(self) -> None:
