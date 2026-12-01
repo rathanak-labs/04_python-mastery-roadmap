@@ -160,3 +160,55 @@ A production client also needs an overall deadline, content-type checks, redirec
 1. Why can recv return fewer bytes than requested?
 2. Why is disabling TLS verification unsafe?
 3. What is SSRF and why does user-controlled URL fetching need controls?
+
+
+## 14. Worked execution trace: bounded retry with backoff
+
+~~~python
+import random
+import time
+
+
+class TemporaryFailure(Exception):
+    pass
+
+
+def retry_idempotent(operation, attempts=4, base_delay=0.1, max_delay=2.0):
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except TemporaryFailure:
+            if attempt == attempts - 1:
+                raise
+
+            ceiling = min(max_delay, base_delay * (2 ** attempt))
+            time.sleep(random.uniform(0, ceiling))
+
+
+attempts_seen = 0
+
+
+def sometimes_unavailable():
+    global attempts_seen
+    attempts_seen += 1
+    if attempts_seen < 3:
+        raise TemporaryFailure("try again")
+    return "ok"
+
+
+assert retry_idempotent(sometimes_unavailable) == "ok"
+~~~
+
+**Why this works:** transient failures may disappear, but immediate synchronized retries can overload an unhealthy service. Exponential backoff increases the wait window after each failure; jitter randomizes the actual delay so many clients are less likely to retry at the same instant.
+
+**Execution trace**
+- Attempt 1 fails; delay is randomly chosen from 0 to 0.1 seconds.
+- Attempt 2 fails; delay is randomly chosen from 0 to 0.2 seconds.
+- Attempt 3 succeeds; the result is returned immediately.
+- If the final attempt fails, the exception is re-raised rather than hidden.
+
+**Safety contract:** this helper is appropriate only when retrying the operation is safe—typically an idempotent operation or one protected by a server-enforced idempotency key. Do not wrap arbitrary payment/order creation calls in this helper without such a contract.
+
+**Production gaps to address:** classify more than one transient exception when appropriate, respect Retry-After, add an overall deadline, make the clock/sleeper injectable for deterministic tests, and emit structured attempt metrics without logging secrets. This example intentionally retries only the custom exception.
+
+**Complexity:** with A attempts, the operation can execute at most A times. The waiting time is bounded by the configured delay cap per retry, but the operation's own duration must also be constrained by timeouts/deadlines.
