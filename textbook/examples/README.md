@@ -7,7 +7,7 @@ From the repository root:
 
 ```bash
 python textbook/examples/01-python-fundamentals.py
-python -m unittest textbook/examples/12-testing.py
+python textbook/examples/12-12-testing.py
 ```
 
 For optional data examples, install the dependency named in the file. The networking example is intentionally not run automatically because it performs external I/O.
