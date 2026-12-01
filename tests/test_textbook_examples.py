@@ -3,12 +3,12 @@ from __future__ import annotations
 import importlib.util
 import subprocess
 import sys
-from pathlib import Path
+import pathlib
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "textbook" / "examples"
 
 # These examples are safe to execute locally. The networking example only
@@ -49,7 +49,7 @@ OPTIONAL_DEPENDENCIES = {
         "25-25-production-best-practices.py",
     ],
 )
-def test_textbook_example_runs(filename: str, tmp_path: Path) -> None:
+def test_textbook_example_runs(filename: str, tmp_path: pathlib.Path) -> None:
     dependency = OPTIONAL_DEPENDENCIES.get(filename)
     if dependency and importlib.util.find_spec(dependency) is None:
         pytest.skip(f"optional dependency {dependency!r} is not installed")
