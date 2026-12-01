@@ -187,12 +187,12 @@ checked = 0
 for value in values:
     checked += 1
     if value > threshold:
-        match = value
+        matched_value = value
         break
 else:
-    match = None
+    matched_value = None
 
-print(match)
+print(matched_value)
 print(checked)
 ~~~
 
@@ -205,7 +205,7 @@ print(checked)
 5. `checked += 1` reads the current integer, adds one, and rebinds `checked` to the result. Integers are immutable; this is not an in-place mutation of an integer object.
 6. `if value > threshold:` evaluates a comparison. The comparison produces a Boolean result used for truth testing.
 7. On values 3 and 2, the condition is false, so execution returns to the loop header for the next item.
-8. On value 7, the condition is true. `match = value` binds `match` to 7.
+8. On value 7, the condition is true. `matched_value = value` binds `match` to 7.
 9. `break` exits the nearest enclosing loop immediately. No later list values are requested.
 10. Because the loop ended through `break`, its `else` suite is skipped.
 11. The two print calls display `7` and `2`.
@@ -233,13 +233,13 @@ values iterator
 
 ### Why the loop else is useful
 
-The `else` suite belongs to the loop statement. It runs when the iterable is exhausted normally, not when `break` exits the loop. If no value matches, `match = None` is assigned by the `else` suite. This avoids a separate flag variable.
+The `else` suite belongs to the loop statement. It runs when the iterable is exhausted normally, not when `break` exits the loop. If no value matches, `matched_value = None` is assigned by the `else` suite. This avoids a separate flag variable.
 
 ### Common debugging mistakes
 
 - If `checked += 1` is moved below the `if`, the matching item is not counted.
 - If `break` is replaced with `continue`, later items are still examined and `match` may be overwritten.
-- If `match` is not assigned in the loop's `else`, the no-match path can raise `NameError` when it is printed.
+- If `matched_value` is not assigned in the loop's `else`, the no-match path can raise `NameError` when it is printed.
 - If the loop is changed to `range(len(values))`, the code becomes index-based without needing an index. Prefer direct iteration unless the index is genuinely required.
 
 ### Complexity
