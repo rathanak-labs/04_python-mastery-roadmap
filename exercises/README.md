@@ -4,7 +4,7 @@ Level 1 Beginner: variables, conversions, formatted output, input validation, br
 
 Level 2 Easy: package scripts, JSON/CSV, custom exceptions, comprehensions, iterators, generators. See the [Easy Practice Set](easy/README.md) for the explicit reference exercise contracts and solutions.
 
-Level 3 Intermediate: decorators, context managers, type hints, pytest fixtures, stacks, queues, binary search, BFS/DFS, resilient HTTP client, transactional repository.
+Level 3 Intermediate: decorators, context managers, type hints, pytest fixtures, stacks, queues, binary search, BFS/DFS, resilient HTTP client, transactional repository. See the [Intermediate Practice Set](intermediate/README.md) and its reference solutions.
 
 Level 4 Advanced: bounded async pipeline, query plans, API boundaries, authorization, profiling.
 
@@ -47,4 +47,4 @@ exercise-name/
     notes.md        # correctness argument, complexity, alternatives
 ~~~
 
-Keep the solution proportionate: a small exercise may use one `.py` file and one test file. Do not create package structure just to imitate the template.
+Keep the solution proportionate: a small exercise may use one .py file and one test file. Do not create package structure just to imitate the template.
