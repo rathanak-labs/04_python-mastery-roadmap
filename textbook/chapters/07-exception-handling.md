@@ -148,7 +148,7 @@ Use exceptions when an operation cannot fulfill its contract; use ordinary retur
 - [Built-in exceptions](https://docs.python.org/3/library/exceptions.html)
 - [The raise statement](https://docs.python.org/3/reference/simple_stmts.html#the-raise-statement)
 
-## 13. Line-by-line worked lab: validate and translate an error
+## 12. Line-by-line worked lab: validate and translate an error
 
 ~~~python
 class InvalidQuantity(ValueError):
@@ -194,7 +194,7 @@ The exception path is not the normal result path. Catch InvalidQuantity at the C
 3. When is None a better result than an exception?
 
 
-## 12. Worked execution trace: exception propagation and chaining
+## 13. Worked execution trace: exception propagation and chaining
 
 ~~~python
 class UserFacingError(Exception):
@@ -255,7 +255,7 @@ module-level except UserFacingError catches it
 
 **Why not catch every exception?** A broad handler can accidentally convert programming defects such as `AttributeError` into a misleading configuration error. Catch only failures you can interpret and handle.
 
-## 13. Error handling decision guide
+## 14. Error handling decision guide
 Use the following decision process:
 - Is the condition a normal alternative outcome? Prefer a return value or explicit branch.
 - Is the input invalid at the boundary? Validate it and provide a clear error.
