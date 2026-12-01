@@ -152,7 +152,7 @@ Use a package when related modules need a namespace. A one-file script does not 
 2. Why is a src layout useful?
 3. Why is a virtual environment not a security sandbox?
 
-## 13. Deep worked lab: follow a package import from disk to namespace
+## 11. Deep worked lab: follow a package import from disk to namespace
 
 This lab demonstrates a small package with a clear dependency direction. It also shows why the `if __name__ == "__main__"` guard matters.
 
