@@ -138,7 +138,7 @@ Measure throughput, latency, CPU utilization, memory, and error rate. For a smal
 - [threading](https://docs.python.org/3/library/threading.html)
 - [multiprocessing](https://docs.python.org/3/library/multiprocessing.html)
 
-## 13. Line-by-line worked lab: concurrent coroutines
+## 12. Line-by-line worked lab: concurrent coroutines
 
 ~~~python
 import asyncio
@@ -185,7 +185,7 @@ The example overlaps waits; it does not execute CPU-bound Python code in paralle
 3. Why is unbounded task creation dangerous?
 
 
-## 14. Worked execution trace: race condition versus protected state
+## 13. Worked execution trace: race condition versus protected state
 
 ~~~python
 from concurrent.futures import ThreadPoolExecutor
