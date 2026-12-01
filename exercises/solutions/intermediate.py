@@ -1,5 +1,6 @@
 """Reference solutions for the Level 3 intermediate practice set."""
 from __future__ import annotations
+
 import csv
 import io
 import re
