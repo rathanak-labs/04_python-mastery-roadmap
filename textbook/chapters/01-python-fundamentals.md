@@ -172,6 +172,9 @@ Use lists for ordered mutable sequences, tuples for fixed groupings, dicts for k
 - [Execution model](https://docs.python.org/3/reference/executionmodel.html)
 - [Garbage collector interface](https://docs.python.org/3/library/gc.html)
 - [PEP 8](https://peps.python.org/pep-0008/)
+- [dis — bytecode disassembler](https://docs.python.org/3/library/dis.html)
+- [tracemalloc — trace Python memory allocations](https://docs.python.org/3/library/tracemalloc.html)
+- [sys.getrefcount](https://docs.python.org/3/library/sys.html#sys.getrefcount)
 
 ## Study checkpoint
 
@@ -309,7 +312,7 @@ dis.dis(total_with_tax)
 
 **What happens**
 
-- Python parses and compiles the function body into a code object when the `def` statement is executed.
+- When the module is compiled, Python compiles the function body into a code object. When execution reaches the `def` statement, Python creates a function object that refers to that code object and binds the function name.
 - The function object refers to that code object and carries function-level metadata such as its globals and defaults.
 - Calling the function creates an execution frame with the arguments bound to local names.
 - The interpreter evaluates the operations and returns the resulting value.
