@@ -209,6 +209,7 @@ with sqlite3.connect(":memory:") as db:
         "INSERT INTO accounts VALUES (?, ?)",
         [(1, 100), (2, 25)],
     )
+    db.commit()  # finish setup before transfer() explicitly begins a transaction
     transfer(db, 1, 2, 40)
     balances = db.execute(
         "SELECT id, balance FROM accounts ORDER BY id"
