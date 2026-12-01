@@ -183,3 +183,47 @@ The example overlaps waits; it does not execute CPU-bound Python code in paralle
 1. Why might threads not speed up a CPU-bound Python loop?
 2. What does await do to the current coroutine?
 3. Why is unbounded task creation dangerous?
+
+
+## 14. Worked execution trace: race condition versus protected state
+
+~~~python
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
+
+counter = 0
+counter_lock = Lock()
+
+
+def increment_many(amount):
+    global counter
+    for _ in range(amount):
+        with counter_lock:
+            counter += 1
+
+
+with ThreadPoolExecutor(max_workers=4) as pool:
+    futures = [pool.submit(increment_many, 10_000) for _ in range(4)]
+    for future in futures:
+        future.result()
+
+assert counter == 40_000
+~~~
+
+**Why the lock exists:** `counter += 1` is a read-modify-write operation. Conceptually, it reads the current object reference, computes a new integer, and binds the global name to that result. Multiple threads must not interleave the protected update in a way that loses an increment.
+
+**Execution flow**
+1. The shared integer binding starts at zero.
+2. Four worker calls are submitted to the thread pool.
+3. Each worker loops 10,000 times.
+4. A worker must acquire `counter_lock` before reading/updating the shared counter.
+5. Only one worker at a time enters that critical section.
+6. The lock is released when the `with` block exits, including exceptional exits.
+7. Calling `future.result()` waits for completion and re-raises worker exceptions.
+8. The final assertion checks the expected total.
+
+**Important:** do not use the GIL as an application-level synchronization contract. Interpreter builds and versions differ, and compound operations should be protected explicitly when shared state correctness depends on atomicity.
+
+**Trade-off:** a single lock serializes the updates and can limit throughput. If the task can be redesigned to use per-worker local counters and combine results at the end, that often reduces contention.
+
+**Practice:** remove the lock, run repeated trials, and observe that a race may be timing-dependent. A test that happens to pass once does not prove the unsynchronized version is correct.
