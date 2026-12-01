@@ -180,3 +180,67 @@ Use a function when behavior deserves a name, reuse, or independent test. Avoid 
 1. What does a function return if execution reaches the end without return?
 2. Explain how a closure can outlive its outer function call.
 3. When should a parameter be keyword-only?
+
+
+## 12. Worked execution trace: a closure-backed counter
+
+~~~python
+def make_counter(start: int = 0):
+    count = start
+
+    def increment(step: int = 1) -> int:
+        nonlocal count
+        count += step
+        return count
+
+    return increment
+
+
+counter = make_counter(10)
+print(counter())       # 11
+print(counter(5))      # 16
+~~~ 
+
+**Why this works:** calling `make_counter(10)` creates a local binding named `count` and then creates the nested function. The nested function refers to that enclosing binding. Returning the nested function does not discard the binding because the returned function keeps a closure cell that provides access to it.
+
+**Line-by-line execution**
+1. `make_counter(10)` binds the argument value `10` to parameter `start`.
+2. `count = start` binds the local name `count` to the integer object `10`.
+3. Executing the nested `def` creates the `increment` function object. Its code refers to the enclosing `count` name.
+4. `return increment` returns the function object. The outer call frame finishes, but the captured binding remains reachable through the closure.
+5. `counter()` uses the default step `1`; `nonlocal count` tells Python that assignment targets the enclosing binding.
+6. `count += step` computes a new integer and rebinds the closure cell to it. Integers are immutable; this is rebinding, not in-place mutation.
+7. `counter(5)` repeats the process with a step of five.
+
+**Reference picture**
+
+~~~text
+counter ───────────────► function object: increment
+                              |
+                              ▼
+                         closure cell
+                              |
+                              ▼
+                         integer 16
+
+make_counter frame: finished
+captured count binding: still reachable
+~~~
+
+Two calls to `make_counter` create independent closure cells. This is useful for small stateful callables, but a class is often clearer when the state becomes complex or needs several named operations.
+
+**Complexity:** each increment performs a constant number of operations, so it is O(1) time and O(1) retained state per counter.
+
+**Variations to investigate**
+- Create two counters and prove that updating one does not change the other.
+- Add a `reset()` operation by returning a small object or using a class.
+- Remove `nonlocal` and predict the result. Python will treat an assigned local name as local unless declared otherwise.
+
+**Common trap:** `nonlocal` does not mean global. It targets the nearest enclosing function scope that already binds the name.
+
+## 13. Interview and design extension
+A useful function contract answers four questions: What inputs are accepted? What result is returned? What state may be changed? Which failures may be raised? Document these explicitly for public APIs.
+
+For a deterministic function, the same inputs should produce the same result without observable side effects. Pure functions are easier to test and compose. Functions that perform I/O are still valid, but keep those effects visible at the boundary.
+
+**Challenge extension:** write a closure-based running average. Track the total and count in enclosing bindings, return the current average after each observation, and test empty-state behavior. Then implement the same abstraction as a class and compare readability.
