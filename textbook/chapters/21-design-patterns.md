@@ -181,6 +181,7 @@ from typing import Protocol
 class PaymentGateway(Protocol):
     def charge(self, amount: float) -> str:
         """Charge an amount expressed in major currency units."""
+        ...
 
 
 class LegacyGateway:
