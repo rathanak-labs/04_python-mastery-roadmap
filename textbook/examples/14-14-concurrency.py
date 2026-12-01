@@ -1,4 +1,6 @@
-from concurrent.futures import ThreadPoolExecutor
+import asyncio
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from threading import Event, Thread
 from urllib.parse import urlparse
 
 
@@ -16,9 +18,6 @@ assert hosts == ["python.org", "example.com"]
 # Deeper concurrency examples: futures, thread shutdown, asyncio cancellation,
 # TaskGroup ownership, and bounded producer/consumer work.
 
-import asyncio
-from concurrent.futures import as_completed
-from threading import Event, Thread
 
 
 def delayed_square(value: int) -> int:
@@ -35,10 +34,8 @@ assert sorted(completion_results) == [0, 1, 4, 9, 16]
 
 def cooperative_worker(stop_event: Event, completed: list[int]) -> None:
     """A worker exits when its owner signals shutdown."""
-    value = 0
-    while not stop_event.is_set():
-        completed.append(value)
-        value += 1
+    stop_event.wait(timeout=2)
+    completed.append(1)
 
 
 stop_event = Event()
@@ -48,6 +45,7 @@ thread.start()
 stop_event.set()
 thread.join(timeout=2)
 assert not thread.is_alive()
+assert completed_values == [1]
 
 
 async def async_task_group_total(values: list[int]) -> int:
