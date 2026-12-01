@@ -162,3 +162,235 @@ This makes unit testing easier and keeps the domain/application policy independe
 1. Why are microservices more than splitting code into repositories?
 2. Why are distributed transactions difficult?
 3. What belongs in an architecture decision record?
+
+## 14. Quality attributes and architectural trade-offs
+
+Functional requirements describe what the system does. Quality attributes describe how well it must do it. Common quality attributes include:
+
+| Attribute | Example question | Design consequence |
+|---|---|---|
+| Reliability | What happens when a dependency is unavailable? | Timeouts, retries, fallback, durable queues |
+| Security | Who may perform this operation? | Authentication, authorization, least privilege |
+| Performance | What latency and throughput are required? | Indexes, caching, batching, profiling |
+| Scalability | Which resource grows with traffic? | Stateless workers, partitioning, queueing |
+| Maintainability | How local is a typical change? | Cohesive modules, explicit contracts |
+| Operability | Can an incident be diagnosed? | Logs, metrics, traces, runbooks |
+| Testability | Can policy be tested without infrastructure? | Dependency inversion, fakes, clear boundaries |
+
+These attributes compete. Strong consistency may increase latency; aggressive caching can reduce latency but complicate invalidation; service isolation can improve fault containment but add network failure modes. Record the requirement and trade-off rather than claiming one architecture is universally best.
+
+## 15. Module boundaries: cohesion before distribution
+
+A good module groups behavior and data that change together. A weak module is merely a folder of unrelated utilities. Start by identifying business capabilities and invariants, then decide which code owns each rule.
+
+Useful boundary questions:
+- Which module owns this business rule?
+- Which module may change this data?
+- What public operations does another module need?
+- Can this module be tested without importing a web framework?
+- Does a change in one capability force unrelated modules to change?
+- Are imports pointing toward stable policy or toward volatile details?
+
+Prefer explicit public interfaces over importing another module's private helpers. Avoid circular imports: they often indicate unclear ownership or dependencies that point in both directions.
+
+## 16. A practical application layout
+
+A small modular application might use:
+
+~~~text
+inventory_app/
+    pyproject.toml
+    src/
+        inventory_app/
+            __init__.py
+            domain/
+                __init__.py
+                inventory.py
+            application/
+                __init__.py
+                receive_stock.py
+            ports/
+                __init__.py
+                inventory_repository.py
+            adapters/
+                __init__.py
+                memory_inventory_repository.py
+            api/
+                __init__.py
+                routes.py
+    tests/
+        test_receive_stock.py
+~~~
+
+The domain module owns rules such as quantity constraints. The application service coordinates a use case. A port describes the operation needed from persistence. An adapter implements that port. The API translates HTTP input into application calls and maps outcomes into HTTP responses.
+
+This is a conceptual layout, not a mandatory folder template. A small script may be clearer as one module. Add layers when they isolate meaningful change or enable valuable tests.
+
+## 17. Practical lab: build and test a vertical slice
+
+A vertical slice implements one user-visible behavior across the necessary layers. This example receives stock and rejects invalid quantities.
+
+~~~python
+from typing import Protocol
+
+
+class InventoryRepository(Protocol):
+    def add(self, sku: str, quantity: int) -> None:
+        ...
+
+
+class ReceiveStock:
+    def __init__(self, repository: InventoryRepository) -> None:
+        self.repository = repository
+
+    def execute(self, sku: str, quantity: int) -> None:
+        normalized_sku = sku.strip().upper()
+        if not normalized_sku:
+            raise ValueError("SKU is required")
+        if quantity <= 0:
+            raise ValueError("quantity must be positive")
+        self.repository.add(normalized_sku, quantity)
+
+
+class MemoryInventory:
+    def __init__(self) -> None:
+        self.quantities: dict[str, int] = {}
+
+    def add(self, sku: str, quantity: int) -> None:
+        self.quantities[sku] = self.quantities.get(sku, 0) + quantity
+
+
+repository = MemoryInventory()
+use_case = ReceiveStock(repository)
+use_case.execute(" abc-123 ", 5)
+assert repository.quantities == {"ABC-123": 5}
+~~~
+
+Execution walkthrough:
+1. InventoryRepository describes the persistence capability the use case requires.
+2. ReceiveStock receives that dependency; it does not construct a database connection.
+3. execute normalizes the identifier and enforces domain/application input rules.
+4. Only valid input crosses the repository boundary.
+5. MemoryInventory is one adapter implementation, suitable for a focused example or test.
+6. The assertion checks the externally visible result of the use case.
+
+A production adapter might persist through SQL, but it should preserve the contract and define transaction behavior. The API layer should handle HTTP-specific concerns; the domain/application layer should not import request or response classes.
+
+A focused test can use the fake adapter:
+
+~~~python
+def test_receive_stock_normalizes_sku():
+    repository = MemoryInventory()
+    use_case = ReceiveStock(repository)
+
+    use_case.execute(" abc-123 ", 5)
+
+    assert repository.quantities["ABC-123"] == 5
+
+
+def test_receive_stock_rejects_zero_quantity():
+    repository = MemoryInventory()
+    use_case = ReceiveStock(repository)
+
+    try:
+        use_case.execute("ABC-123", 0)
+    except ValueError as error:
+        assert str(error) == "quantity must be positive"
+    else:
+        raise AssertionError("expected ValueError")
+~~~
+
+In a real test suite, use pytest.raises to express the expected exception. Keep tests near the behavior they protect and test adapters separately against the same contract where practical.
+
+## 18. Transactions, events, and consistency boundaries
+
+Within one relational database, use a database transaction for a set of changes that must succeed or fail together. Do not split one atomic business invariant across several commits.
+
+Across services, there is usually no shared ACID transaction. Common approaches include:
+- **Transactional outbox:** write the business change and an event record in the same database transaction; publish the event asynchronously.
+- **Idempotent consumer:** record processed event IDs so duplicate delivery does not repeat the business effect.
+- **Saga:** coordinate a multi-step workflow with compensating actions when a later step fails.
+- **Eventual consistency:** explicitly accept that different views may converge after a delay.
+
+A message broker normally provides delivery semantics that require application-level duplicate handling. Exactly-once claims need careful qualification; idempotency and durable state are practical tools for correctness.
+
+## 19. Architecture Decision Record template
+
+~~~markdown
+# ADR-0001: Keep the inventory system as a modular monolith
+
+## Status
+Accepted
+
+## Context
+One team owns the API, stock rules, and reporting. Current traffic and deployment needs
+do not require independent service scaling.
+
+## Decision
+Use one deployable application with explicit domain, application, and adapter modules.
+
+## Alternatives considered
+- A single unstructured module.
+- Multiple independently deployed microservices.
+
+## Consequences
+- Local function calls and database transactions remain simple.
+- Module boundaries can be tested independently.
+- Independent service deployment is not available yet.
+- Revisit if team ownership, scaling, or fault-isolation requirements change.
+~~~
+
+An ADR should capture why the decision made sense at the time, not pretend that the decision is permanent or universally correct.
+
+## 20. Architecture review checklist
+
+- [ ] Business capabilities and ownership are clear.
+- [ ] Dependencies point toward stable policy.
+- [ ] Public module interfaces are small and explicit.
+- [ ] Domain rules do not depend on transport/framework objects.
+- [ ] Data ownership and transaction boundaries are documented.
+- [ ] Failure behavior exists for network and database dependencies.
+- [ ] Security boundaries and authorization checks are explicit.
+- [ ] Logs, metrics, traces, and health checks support operations.
+- [ ] Tests cover policy independently from infrastructure.
+- [ ] Important trade-offs are recorded in ADRs.
+
+## 21. Additional common mistakes
+
+- Splitting into microservices to hide a poorly modularized codebase.
+- Treating a Protocol as proof that two implementations behave identically.
+- Creating generic abstractions that erase useful database or framework features.
+- Putting all validation in the HTTP controller, allowing other entry points to bypass rules.
+- Publishing an event before the database transaction commits.
+- Assuming a message is delivered only once.
+- Using a distributed architecture without distributed tracing and operational ownership.
+
+## 22. Mastery exercises
+
+**Level 1 — Beginner**
+1. Draw a dependency graph for a small application.
+2. Identify one business rule and the module that should own it.
+
+**Level 2 — Intermediate**
+1. Extract a Protocol for one external dependency.
+2. Implement an in-memory adapter and test the use case without a database.
+3. Identify a circular import and redesign the boundary.
+
+**Level 3 — Advanced**
+1. Write an ADR comparing a modular monolith with microservices for a real workload.
+2. Design an outbox flow and explain duplicate event handling.
+3. Define data ownership and transaction boundaries for an order workflow.
+
+**Level 4 — Interview**
+1. Explain dependency inversion without using the phrase depend on abstractions.
+2. Compare layered and hexagonal architecture.
+3. Why is a modular monolith often a better starting point?
+4. Explain a saga and the role of compensating actions.
+
+**Level 5 — Real-world project**
+Design an inventory/order platform with API, domain model, application services, persistence adapters, background worker, and reporting. Provide a module diagram, data ownership map, failure-mode table, one ADR, and tests for a vertical slice. Justify every boundary by a concrete requirement.
+
+## Chapter 24 summary
+
+Architecture is about making important system decisions explicit. Good boundaries keep business policy cohesive, dependencies understandable, data ownership clear, and operations diagnosable. A modular monolith is often the simplest architecture that preserves these qualities. Distributed services should be introduced only when independent ownership, deployment, scaling, or fault isolation justifies their cost.
+
