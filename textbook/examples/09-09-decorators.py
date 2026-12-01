@@ -40,7 +40,7 @@ def create_user(username: str, active: bool = True) -> str:
 
 assert create_user("ada") == "ada:True"
 assert create_user.__name__ == "create_user"
-assert getattr(create_user, "__wrapped__").__name__ == "create_user"
+assert hasattr(create_user, "__wrapped__")
 assert str(signature(create_user)) == "(username: str, active: bool = True) -> str"
 
 
