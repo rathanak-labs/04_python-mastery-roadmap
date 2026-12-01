@@ -1,7 +1,6 @@
-# Requires: pip install pandas
 import pandas as pd
 
-
+# Requires: pip install pandas
 sales = pd.DataFrame(
     [{"region": "east", "amount": 10}, {"region": "west", "amount": 7},
      {"region": "east", "amount": 5}]

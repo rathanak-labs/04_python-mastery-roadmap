@@ -1,7 +1,6 @@
-# Requires: pip install matplotlib
 import matplotlib.pyplot as plt
 
-
+# Requires: pip install matplotlib
 months = ["Jan", "Feb", "Mar"]
 revenue = [12, 15, 14]
 fig, ax = plt.subplots()
