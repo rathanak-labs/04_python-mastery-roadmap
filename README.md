@@ -25,4 +25,4 @@ A combined program for deep Python understanding, computer-science foundations, 
 - resources and docs — references, study method, engineering standards
 - .github/workflows — automated quality checks
 
-Each module includes definition, motivation, internals, syntax, example, memory/execution model, mistakes, best practices, performance, interview questions, applications, and exercises. Examples target Python 3.11+. Completion is evidence-based; use the progress tracker and assessment rubrics.
+Each module includes definition, motivation, internals, syntax, memory/execution model, mistakes, best practices, performance, interview questions, applications, and exercises. See [topic-specific worked examples for all 25 modules](curriculum/MODULE-EXAMPLES.md) for focused runnable examples. Examples target Python 3.11+. Completion is evidence-based; use the progress tracker and assessment rubrics.
