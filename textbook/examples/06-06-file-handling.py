@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as temporary_directory:
     # Explicit encoding turns Unicode text into a predictable byte sequence.
     text_path = root / "greeting.txt"
     text_path.write_text("Hello, café\n", encoding="utf-8")
-    assert text_path.read_bytes() == "Hello, café\n".encode("utf-8")
+    assert text_path.read_bytes() == "Hello, café\n".encode()
     assert text_path.read_text(encoding="utf-8") == "Hello, café\n"
 
     # Append preserves old content; exclusive creation refuses to overwrite.
