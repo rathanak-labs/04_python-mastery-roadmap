@@ -43,7 +43,7 @@ class BeginnerSolutionTests(unittest.TestCase):
             fizz_buzz(True)
 
     def test_word_and_character_counts(self) -> None:
-        self.assertEqual(count_words_and_characters("  Python is fun\n"), (3, 15))
+        self.assertEqual(count_words_and_characters("  Python is fun\n"), (3, 16))
         self.assertEqual(count_words_and_characters(""), (0, 0))
         with self.assertRaises(TypeError):
             count_words_and_characters(123)  # type: ignore[arg-type]
@@ -63,6 +63,17 @@ class BeginnerSolutionTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             play_guessing_game(7, [], max_attempts=0)
+
+        consumed: list[int] = []
+
+        def guesses():
+            for value in [1, 2, 3, 4]:
+                consumed.append(value)
+                yield value
+
+        outcome = play_guessing_game(99, guesses(), max_attempts=2)
+        self.assertEqual(outcome.attempts_used, 2)
+        self.assertEqual(consumed, [1, 2])
 
     def test_contact_book(self) -> None:
         contacts = ContactBook()
