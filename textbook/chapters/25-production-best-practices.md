@@ -152,3 +152,33 @@ Use containers when they improve environment consistency and deployment operatio
 - [venv](https://docs.python.org/3/library/venv.html)
 - [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
 - [The Twelve-Factor App](https://12factor.net/)
+
+## 13. Line-by-line worked lab: validate configuration and log safely
+
+~~~python
+import logging
+import os
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger(__name__)
+
+def required_setting(name: str) -> str:
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"missing configuration: {name}")
+    return value
+
+logger.info("service starting")
+database_url = required_setting("DATABASE_URL")
+~~~
+
+1. Import logging and environment access.
+2. Configure the log threshold from an environment variable with a safe default.
+3. Create a module-scoped logger.
+4. Define a function to read a required setting.
+5. os.getenv returns a string or None.
+6. Fail during startup if the setting is absent/empty; fail-fast prevents serving requests with invalid configuration.
+7. Log a non-sensitive startup event.
+8. Read the database URL, but never print or log its secret-bearing contents.
+
+Production systems should use a secret manager or platform secret injection, least privilege, rotation, and audit. This minimal example demonstrates validation, not complete secrets management.

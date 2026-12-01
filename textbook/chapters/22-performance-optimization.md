@@ -137,3 +137,31 @@ Optimize when a measured requirement is not met or infrastructure cost is materi
 - [Python profiling](https://docs.python.org/3/library/profile.html)
 - [tracemalloc](https://docs.python.org/3/library/tracemalloc.html)
 - [Python performance tips](https://docs.python.org/3/faq/programming.html#what-are-some-tips-for-optimizing-python-code)
+
+## 13. Line-by-line worked lab: benchmark the same operation
+
+~~~python
+from timeit import timeit
+
+values = list(range(10_000))
+lookup_set = set(values)
+
+list_seconds = timeit(
+    lambda: 9_999 in values,
+    number=1_000,
+)
+set_seconds = timeit(
+    lambda: 9_999 in lookup_set,
+    number=1_000,
+)
+print(list_seconds, set_seconds)
+~~~
+
+1. Import timeit for repeated measurement of a small operation.
+2. Construct the input list outside the timed expression.
+3. Construct the set once, also outside the timed lookup.
+4. timeit runs the list-membership expression 1,000 times.
+5. It runs the set-membership expression the same number of times.
+6. Print the observed durations.
+
+This compares lookup-only cost. If your application rebuilds the set for every query, include that construction in a separate end-to-end benchmark. Record Python version, hardware, and repetitions; never present one machine's result as a universal guarantee.

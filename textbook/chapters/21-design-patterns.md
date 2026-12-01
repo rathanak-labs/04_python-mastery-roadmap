@@ -126,3 +126,30 @@ Use Strategy for interchangeable policies, Adapter for incompatible interfaces, 
 - [PEP 20: The Zen of Python](https://peps.python.org/pep-0020/)
 - [PEP 544: Protocols](https://peps.python.org/pep-0544/)
 - [Python classes and inheritance](https://docs.python.org/3/tutorial/classes.html)
+
+## 13. Line-by-line worked lab: inject a Strategy
+
+~~~python
+from collections.abc import Callable
+
+def checkout(amount: float, fee: Callable[[float], float]) -> float:
+    if amount < 0:
+        raise ValueError("negative amount")
+    return amount + fee(amount)
+
+def percentage(rate: float):
+    return lambda amount: amount * rate
+
+total = checkout(100, percentage(0.03))
+assert total == 103
+~~~
+
+1. Callable describes a function accepting a float and returning a float.
+2. checkout receives the policy as an explicit dependency.
+3. Validate the input before invoking the policy.
+4. Call the injected fee strategy and add its result.
+5. percentage captures rate in a closure and returns a callable.
+6. The caller chooses the behavior by passing percentage(0.03).
+7. The assertion checks the contract.
+
+The policy can be replaced with a no-fee or fixed-fee function without changing checkout. A class is only needed if the strategy has richer state or multiple operations.

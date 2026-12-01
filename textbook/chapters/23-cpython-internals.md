@@ -119,3 +119,21 @@ Study CPython internals when debugging memory, profiling performance, writing ex
 - [Garbage collector](https://docs.python.org/3/library/gc.html)
 - [CPython reference counting C API](https://docs.python.org/3/c-api/refcounting.html)
 - [CPython memory allocator](https://docs.python.org/3/c-api/memory.html)
+
+## 13. Line-by-line worked lab: inspect bytecode carefully
+
+~~~python
+import dis
+
+def calculate(value):
+    return value * 2 + 1
+
+dis.dis(calculate)
+~~~
+
+1. Import the disassembler.
+2. Define a normal Python function.
+3. Its body returns a multiplication followed by addition.
+4. dis.dis reads the function's code object and displays CPython bytecode.
+
+The exact instructions depend on CPython version and specialization state. Bytecode is for learning/debugging, not a stable interface. Compare language-level behavior before and after a version upgrade rather than asserting exact opcode sequences in application tests.

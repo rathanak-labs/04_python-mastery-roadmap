@@ -117,3 +117,32 @@ Do not seek perfect abstraction. A good architecture makes common changes local 
 - [PEP 544: structural protocols](https://peps.python.org/pep-0544/)
 - [Martin Fowler: Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/)
 - [Twelve-Factor App](https://12factor.net/)
+
+## 13. Line-by-line worked lab: invert a dependency
+
+~~~python
+from typing import Protocol
+
+class UserStore(Protocol):
+    def save(self, email: str) -> None:
+        ...
+
+class RegisterUser:
+    def __init__(self, store: UserStore):
+        self.store = store
+
+    def execute(self, email: str) -> None:
+        normalized = email.strip().casefold()
+        if "@" not in normalized:
+            raise ValueError("invalid email")
+        self.store.save(normalized)
+~~~
+
+1. Protocol defines the behavior the application needs.
+2. UserStore requires one save operation.
+3. RegisterUser receives the dependency from outside instead of constructing a database adapter itself.
+4. The instance stores the supplied object reference.
+5. execute normalizes and validates the email.
+6. The service calls the abstract operation; it does not know whether storage is SQLite, PostgreSQL, or an in-memory fake.
+
+This makes unit testing easier and keeps the domain/application policy independent of infrastructure. The protocol is a static contract, not a runtime schema validator.
