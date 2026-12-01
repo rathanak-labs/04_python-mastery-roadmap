@@ -4,10 +4,7 @@ import asyncio
 
 import pytest
 
-from exercises.solutions.advanced import (
-    AsyncWorkerPool,
-    PoolClosedError,
-)
+from exercises.solutions.advanced import AsyncWorkerPool, PoolClosedError
 
 
 @pytest.mark.asyncio
@@ -81,7 +78,7 @@ async def test_bounded_queue_applies_backpressure() -> None:
 
 
 @pytest.mark.asyncio
-async def test_normal_context_exit_drains_accepted_work() -> None:
+async def test_normal_exit_drains_accepted_work_and_rejects_new_work() -> None:
     completed: list[int] = []
 
     async with AsyncWorkerPool(worker_count=2) as pool:
@@ -98,7 +95,7 @@ async def test_normal_context_exit_drains_accepted_work() -> None:
 
 
 @pytest.mark.asyncio
-async def test_forced_cancel_cancels_active_and_queued_jobs() -> None:
+async def test_cancel_cancels_active_and_queued_submissions() -> None:
     started = asyncio.Event()
     never = asyncio.Event()
 
@@ -120,6 +117,26 @@ async def test_forced_cancel_cancels_active_and_queued_jobs() -> None:
     with pytest.raises(asyncio.CancelledError):
         await queued
     await pool.__aexit__(None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_cancelled_submitter_does_not_break_queue_accounting() -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def blocked() -> str:
+        started.set()
+        await release.wait()
+        return "done"
+
+    async with AsyncWorkerPool(worker_count=1) as pool:
+        submission = asyncio.create_task(pool.submit(blocked))
+        await started.wait()
+        submission.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await submission
+        release.set()
+        await pool.join()
 
 
 @pytest.mark.parametrize(
