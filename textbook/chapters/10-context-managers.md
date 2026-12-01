@@ -131,7 +131,7 @@ The protocol adds method calls around the body, generally negligible compared wi
 - [contextlib](https://docs.python.org/3/library/contextlib.html)
 - [PEP 343: The with statement](https://peps.python.org/pep-0343/)
 
-## 13. Line-by-line worked lab: guarantee cleanup
+## 12. Line-by-line worked lab: guarantee cleanup
 
 ~~~python
 from contextlib import contextmanager
@@ -176,7 +176,7 @@ Expected output is acquire, resource, release. Use this pattern for scoped setup
 3. Why should suppression of exceptions be rare and deliberate?
 
 
-## 14. Worked execution trace: exception-aware context cleanup
+## 13. Worked execution trace: exception-aware context cleanup
 
 ~~~python
 class AuditScope:
