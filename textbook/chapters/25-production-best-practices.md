@@ -182,3 +182,19 @@ database_url = required_setting("DATABASE_URL")
 8. Read the database URL, but never print or log its secret-bearing contents.
 
 Production systems should use a secret manager or platform secret injection, least privilege, rotation, and audit. This minimal example demonstrates validation, not complete secrets management.
+## Study checkpoint
+
+**Key takeaways**
+- Production readiness includes deployment, observability, security, recovery, and operability.
+- Secrets must be protected, least-privileged, rotated, revocable, and never logged.
+- Timeouts, bounded resources, tested backups, and rollback plans are core reliability practices.
+
+**Flashcards**
+- Q: Liveness versus readiness? A: Process alive versus able to serve traffic.
+- Q: Why test backup restoration? A: A backup is useful only if recovery actually works.
+- Q: Why use secrets.token_urlsafe? A: It generates cryptographically strong random tokens.
+
+**Mini quiz**
+1. Why doesn't an environment variable alone solve secrets management?
+2. What is the difference between logs, metrics, and traces?
+3. Why must retries be bounded and safe for the operation?

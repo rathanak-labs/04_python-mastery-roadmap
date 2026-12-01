@@ -165,3 +165,19 @@ print(list_seconds, set_seconds)
 6. Print the observed durations.
 
 This compares lookup-only cost. If your application rebuilds the set for every query, include that construction in a separate end-to-end benchmark. Record Python version, hardware, and repetitions; never present one machine's result as a universal guarantee.
+## Study checkpoint
+
+**Key takeaways**
+- Profile representative workloads before optimizing.
+- Algorithmic improvements often matter more than micro-optimizations.
+- Caching, vectorization, and concurrency all introduce trade-offs.
+
+**Flashcards**
+- Q: What does timeit measure well? A: Small controlled code snippets.
+- Q: What does profiling show? A: Where execution time is spent across a workload.
+- Q: What is cache invalidation? A: Keeping cached results correct as source data changes.
+
+**Mini quiz**
+1. Why benchmark equivalent workloads?
+2. What memory cost can an unbounded cache introduce?
+3. Why may a vectorized operation lose on a tiny input?

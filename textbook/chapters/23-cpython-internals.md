@@ -137,3 +137,19 @@ dis.dis(calculate)
 4. dis.dis reads the function's code object and displays CPython bytecode.
 
 The exact instructions depend on CPython version and specialization state. Bytecode is for learning/debugging, not a stable interface. Compare language-level behavior before and after a version upgrade rather than asserting exact opcode sequences in application tests.
+## Study checkpoint
+
+**Key takeaways**
+- CPython is an implementation, not the Python language specification.
+- Code objects, frames, bytecode, reference counting, and cyclic GC explain runtime behavior.
+- Internal details are version/build dependent and must not become application assumptions.
+
+**Flashcards**
+- Q: What is a code object? A: Compiled executable metadata including bytecode and constants.
+- Q: Why cyclic GC? A: Reference counting alone cannot reclaim unreachable reference cycles.
+- Q: Is bytecode portable? A: No; it is a CPython implementation detail that can change.
+
+**Mini quiz**
+1. What state does a frame represent?
+2. Why might process RSS stay high after Python objects are freed?
+3. Does the GIL make compound shared-state operations automatically safe?

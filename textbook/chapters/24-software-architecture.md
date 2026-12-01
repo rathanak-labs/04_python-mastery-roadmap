@@ -146,3 +146,19 @@ class RegisterUser:
 6. The service calls the abstract operation; it does not know whether storage is SQLite, PostgreSQL, or an in-memory fake.
 
 This makes unit testing easier and keeps the domain/application policy independent of infrastructure. The protocol is a static contract, not a runtime schema validator.
+## Study checkpoint
+
+**Key takeaways**
+- Architecture is a set of important structures and decisions with consequences.
+- Dependency direction and data ownership determine testability and change cost.
+- A modular monolith is often a simpler starting point than distributed services.
+
+**Flashcards**
+- Q: What is a port? A: An interface through which an application core communicates.
+- Q: What is an adapter? A: An implementation that connects an external technology to a port.
+- Q: What is an ADR? A: A concise record of context, decision, alternatives, and consequences.
+
+**Mini quiz**
+1. Why are microservices more than splitting code into repositories?
+2. Why are distributed transactions difficult?
+3. What belongs in an architecture decision record?

@@ -153,3 +153,19 @@ assert total == 103
 7. The assertion checks the contract.
 
 The policy can be replaced with a no-fee or fixed-fee function without changing checkout. A class is only needed if the strategy has richer state or multiple operations.
+## Study checkpoint
+
+**Key takeaways**
+- Patterns are named trade-offs, not mandatory templates.
+- Composition and dependency inversion isolate change.
+- A useful abstraction reduces total change cost rather than merely adding layers.
+
+**Flashcards**
+- Q: What is Strategy? A: Injecting interchangeable behavior behind a stable use interface.
+- Q: What is Adapter? A: Translating one interface into another.
+- Q: What is dependency inversion? A: High-level policy depends on abstractions, not concrete details.
+
+**Mini quiz**
+1. When is a plain callable better than a Strategy class?
+2. Why can an over-generalized repository be harmful?
+3. What does Liskov substitution require behaviorally?
