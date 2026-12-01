@@ -1,113 +1,154 @@
-# Chapter 25: Production Best Practices
+# Chapter 25 — Production Best Practices
+
+**Level:** Advanced · **Prerequisites:** Chapters 01–24 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Prepare a Python service for deployment, manage configuration and secrets safely, design logs/metrics/traces, harden input/process boundaries, automate CI/CD, plan backups and migrations, and respond to incidents.
 
-## 1. Definition and mental model
-Configuration, secrets, logging, metrics, tracing, security, deployment, CI/CD, migrations, backups, incidents. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. What production-ready means
+Production-ready does not mean “the program ran once.” It means the system can be configured, deployed, observed, secured, recovered, and changed while handling real users and failures.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Production Best Practices provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+A production service needs:
+- repeatable builds and deployments;
+- validated configuration;
+- secret management;
+- bounded resource usage and timeouts;
+- structured logs, metrics, and traces;
+- health/readiness checks;
+- database migrations and backups;
+- security controls and least privilege;
+- rollback and incident procedures.
 
-## 3. Python internals
-Production engineering makes software operable under real users, failures, change, and attack. Reliability is a system property.
+## 2. Configuration and secrets
+Separate deploy-time configuration from source code. Validate required settings at startup:
 
-A service combines process memory, OS resources, network dependencies, persistent stores, and deployment configuration; failures cross boundaries. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+import os
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+def required_setting(name: str) -> str:
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"required configuration missing: {name}")
+    return value
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+database_url = required_setting("DATABASE_URL")
+~~~
 
-print(demonstrate("trace this call"))
-```
+This fails early with a clear message. Do not print the value of a secret in logs or exception messages. For real deployments, use a managed secret store or platform-provided secret mechanism with least privilege, rotation, revocation, and audit. Environment variables are a delivery mechanism, not a complete secrets-management strategy.
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+Use secrets, not random, for security-sensitive tokens:
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+~~~python
+import secrets
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+reset_token = secrets.token_urlsafe(32)
+~~~
 
-## 7. Common mistakes and debugging
-Hard-coded secrets, logging personal data, missing backups/timeouts, unsafe migrations, unpinned dependencies, untested rollback.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+Passwords should not be stored in plaintext or reversibly encrypted. Use a dedicated password-hashing algorithm through a maintained authentication library.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+## 3. Logging, metrics, and tracing
+Logging records discrete events. Metrics measure aggregated behavior over time. Traces connect operations across service boundaries.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+~~~python
+import logging
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-## 11. Real-world applications
-Deployable APIs, workers, data services, and maintainable products.
+def start_service():
+    logger.info("service starting", extra={"component": "api"})
+~~~
 
-## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+Use structured fields such as request_id, operation, outcome, and duration. Do not log passwords, access tokens, session cookies, private keys, or sensitive personal data. Avoid logging entire request bodies by default.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+Metrics should include request count, error rate, latency distributions, queue depth, and resource saturation. Traces help identify where time is spent across services. Avoid high-cardinality metric labels such as user IDs.
 
-## 14. Flashcards
-- **Core idea:** Production Best Practices — Configuration.
-- **Runtime:** Production engineering makes software operable under real users, failures, change, and attack.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
+## 4. Timeouts, retries, and resource bounds
+Every external boundary should have a timeout: HTTP calls, database queries, subprocesses, queue operations, and lock acquisition where supported. Bound request sizes, upload sizes, worker concurrency, queue depth, and cache size.
 
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
+Retries must be bounded and safe. Use exponential backoff with jitter for transient failures. Do not retry a non-idempotent operation without an idempotency strategy. A timeout does not prove the remote side did not complete the operation.
 
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## 5. Security basics
+- Validate and normalize untrusted input.
+- Use parameterized SQL.
+- Apply authorization at the server-side resource boundary.
+- Keep dependencies patched and scan them.
+- Use TLS and validate certificates.
+- Store secrets outside source control and rotate exposed credentials.
+- Use least privilege for database, cloud, and CI credentials.
+- Avoid shell=True with untrusted input; prefer subprocess argument lists.
+- Restrict file paths and uploaded content.
+- Return generic public errors; keep diagnostic detail in protected logs.
+
+Python's subprocess module does not implicitly invoke a shell when passed an argument sequence. Setting shell=True transfers quoting/injection responsibility to the application.
+
+## 6. Packaging and reproducible environments
+Use pyproject.toml for project metadata and build configuration. Pin or lock dependencies according to the project's deployment strategy. Build artifacts in CI and test the artifact that will actually be deployed. A virtual environment should be disposable and recreated from declared dependencies; do not commit .venv.
+
+## 7. CI/CD and deployment
+A practical pipeline:
+1. install dependencies in a clean environment;
+2. run formatting/linting and static checks;
+3. run unit and integration tests;
+4. build a wheel/container artifact;
+5. scan dependencies and artifacts;
+6. deploy to staging;
+7. run smoke/health checks;
+8. deploy progressively or with rollback capability.
+
+Do not deploy directly from an unreviewed working tree. Use immutable artifacts and record the commit/build identity. Database migrations should be backward-compatible where rolling deployments require old and new application versions to overlap.
+
+## 8. Database migrations, backups, and recovery
+Migrations are versioned schema changes. Test them on realistic data volumes. Large table rewrites or locking operations may require staged migrations. Backups are only useful if restoration is tested. Define recovery point objective (RPO) and recovery time objective (RTO), encrypt backups, restrict access, and rehearse restore procedures.
+
+## 9. Health checks and graceful shutdown
+A liveness check asks whether the process is alive enough to continue. A readiness check asks whether it can serve traffic. During shutdown, stop accepting new work, finish or cancel in-flight work within a deadline, close connections, and flush logs. Do not report ready before required dependencies are initialized.
+
+## 10. Common mistakes
+- Hard-coded secrets or secrets committed to Git.
+- Logging credentials or sensitive data.
+- No timeout on external calls.
+- Unbounded retries, queues, or caches.
+- No tested backup restore.
+- Unsafe schema migration during rolling deployment.
+- No health/readiness checks.
+- No rollback plan.
+- Using shell=True with untrusted input.
+- Treating passing unit tests as sufficient production validation.
+
+## 11. Best practices and trade-offs
+Automate repeatable checks. Keep production configuration external and validated. Use structured observability. Make dependencies and resource limits explicit. Rehearse deployment, rollback, and restore. Security and reliability are continuous processes; no checklist eliminates all risk.
+
+Use containers when they improve environment consistency and deployment operations. Do not add Kubernetes or complex orchestration to a small service without a real operational need.
+
+## 12. Language comparison
+- **C:** deployment and memory/resource safety often require lower-level operational controls; Python services still depend on OS/container boundaries.
+- **Java:** JVM tuning and managed runtimes add their own observability and deployment concerns.
+- **JavaScript:** Node services share similar environment, dependency, observability, and async-boundary concerns.
+- **PHP:** deployment commonly integrates web server/PHP-FPM configuration; secrets, logs, migrations, and backups remain universal concerns.
+
+## 13. Practice lab
+1. Move configuration out of source code and validate it at startup.
+2. Add structured logs with request IDs and secret redaction.
+3. Add timeouts and bounded retry behavior to an HTTP client.
+4. Build CI checks for lint, type checking, tests, and package build.
+5. Write a migration and test rollback/recovery strategy.
+6. Create a backup and restore runbook; perform a test restore.
+
+**Challenge:** deploy the inventory API to a staging environment. Include CI/CD, secrets management, health/readiness checks, structured observability, database migrations, backups, rollback instructions, and an incident response runbook. Demonstrate a failure scenario and recovery.
+
+## Interview check
+- What is the difference between liveness and readiness?
+- Why is a timeout essential?
+- Why must retries be idempotent or keyed?
+- What belongs in logs versus metrics versus traces?
+- Why test restore, not just backup?
+- How do you safely roll out a database schema change?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [Python logging](https://docs.python.org/3/library/logging.html)
+- [secrets](https://docs.python.org/3/library/secrets.html)
+- [subprocess security considerations](https://docs.python.org/3/library/subprocess.html#security-considerations)
+- [venv](https://docs.python.org/3/library/venv.html)
+- [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)
+- [The Twelve-Factor App](https://12factor.net/)

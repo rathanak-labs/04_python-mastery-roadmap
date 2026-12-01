@@ -1,113 +1,139 @@
-# Chapter 22: Performance Optimization
+# Chapter 22 — Performance Optimization
+
+**Level:** Advanced · **Prerequisites:** Chapters 01–21 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Use measurement rather than intuition, distinguish algorithmic and constant-factor costs, profile CPU and memory, reduce unnecessary work, and explain the trade-offs of caching, vectorization, and concurrency.
 
-## 1. Definition and mental model
-Profiling, timeit, cProfile, memory profiling, caching, vectorization, I/O, and algorithmic analysis. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. The rule: measure before optimizing
+Performance optimization changes code to improve a measurable property: latency, throughput, memory, startup time, or infrastructure cost. Optimizing without measurement can make code more complex while improving nothing.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Performance Optimization provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+A disciplined cycle:
+1. Define the metric and target.
+2. Choose a representative workload.
+3. Record a baseline.
+4. Profile to locate the bottleneck.
+5. Change one thing.
+6. Rerun the same workload.
+7. Check correctness and memory as well as speed.
 
-## 3. Python internals
-Optimize measured bottlenecks. Algorithmic improvements usually dominate micro-optimizations; representative measurement is essential.
+## 2. Algorithmic complexity first
+An O(n²) algorithm may become unusable as n grows even if its inner loop is micro-optimized. Replacing repeated list membership with a set can change the growth behavior:
 
-CPython bytecode dispatch, allocation, cache locality, I/O, and contention all influence runtime. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+~~~python
+def duplicates_with_list(values):
+    seen = []
+    duplicates = []
+    for value in values:
+        if value in seen:
+            duplicates.append(value)
+        else:
+            seen.append(value)
+    return duplicates
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+def duplicates_with_set(values):
+    seen = set()
+    duplicates = []
+    for value in values:
+        if value in seen:
+            duplicates.append(value)
+        else:
+            seen.add(value)
+    return duplicates
+~~~
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+The list approach performs a growing linear scan for each new value and can take O(n²) time. The set approach is average O(n) total time under normal hash assumptions, with O(n) auxiliary memory. It also requires hashable values and has different worst-case considerations.
 
-print(demonstrate("trace this call"))
-```
+## 3. Microbenchmark with timeit
+Use timeit for small, controlled snippets:
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+~~~python
+from timeit import timeit
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+values = list(range(10_000))
+list_time = timeit(lambda: 9_999 in values, number=1_000)
+set_values = set(values)
+set_time = timeit(lambda: 9_999 in set_values, number=1_000)
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+print(list_time, set_time)
+~~~
 
-## 7. Common mistakes and debugging
-Unmeasured optimization, tiny benchmarks, noise, unbounded caches, trading correctness for speed.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+This benchmark deliberately builds the set outside the timed lookup. If set construction is part of the real workload, include it in a separate measurement. Do not compare unlike workloads.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+## 4. Profiling
+A profiler identifies where time is spent across a realistic run. Deterministic profilers such as cProfile collect call statistics; sampling profilers periodically inspect execution and can have different overhead characteristics. Profile the whole workflow before optimizing one function.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+For memory, use tracemalloc for Python allocation tracing and measure process-level memory when native extensions or external buffers matter. Python object allocation metrics are not always equal to resident memory.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+## 5. Common optimization techniques
+- Choose a better algorithm/data structure.
+- Avoid repeated work and unnecessary conversions.
+- Stream data rather than materializing everything.
+- Batch database/network operations.
+- Use vectorized NumPy/pandas operations for appropriate numeric workloads.
+- Cache expensive pure results when keys and invalidation are well understood.
+- Reduce serialization and copying.
+- Use concurrency for waiting workloads and parallel/native computation when suitable.
 
-## 11. Real-world applications
-High-throughput APIs, data pipelines, latency and cost reduction.
+## 6. Caching is a trade-off
+Caching exchanges memory and invalidation complexity for lower repeated computation. Ask:
+- What is the cache key?
+- Can the result change?
+- How is it invalidated?
+- Is stale data acceptable?
+- Is cache size bounded?
+- Are concurrent updates safe?
+- Does caching duplicate data already cached elsewhere?
+
+An unbounded cache can turn a speed improvement into a memory incident. Cache only after profiling shows repeated expensive work.
+
+## 7. CPython-specific considerations
+CPython executes bytecode and has interpreter dispatch overhead. Built-ins and native extensions can perform loops in optimized C code. This is one reason a vectorized operation may outperform a Python loop. However, conversion costs and memory allocation can erase the benefit for small inputs. Measure the end-to-end path.
+
+Do not rely on undocumented object interning, bytecode instruction sequences, or allocator details for correctness.
+
+## 8. Common mistakes
+- Optimizing code before profiling.
+- Benchmarking tiny inputs unlike production.
+- Including setup in one benchmark but not another.
+- Ignoring warm-up, system noise, and repeated-run variance.
+- Making an unbounded cache.
+- Improving CPU time while increasing memory or tail latency.
+- Assuming async improves CPU-bound work.
+- Rewriting clear Python in C before measuring whether the boundary is the bottleneck.
+
+## 9. Best practices and reporting
+Record environment, Python version/build, dependencies, hardware, workload, sample size, and repeated measurements. Compare distributions, not only one best run. Preserve tests and validate outputs. A performance report should include the original bottleneck, change, measured effect, memory impact, and remaining limitations.
+
+Use timeit for small snippets and profiling for application call paths. Do not use timeit as a substitute for end-to-end load testing.
+
+## 10. When to use / when not to use
+Optimize when a measured requirement is not met or infrastructure cost is material. Do not optimize code that is already fast enough if the change makes it harder to maintain. Avoid premature caching and custom algorithms when standard-library implementations are adequate.
+
+## 11. Language comparison
+- **C:** compiled native loops can reduce interpreter overhead but add memory-safety and build complexity.
+- **Java:** JIT compilation can optimize hot code dynamically; CPython has a different execution model.
+- **JavaScript:** JIT engines optimize hot paths; benchmark behavior is runtime-dependent.
+- **PHP:** OPcache and runtime optimizations affect PHP performance; compare workloads rather than language stereotypes.
 
 ## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+1. Profile a deliberately slow script.
+2. Improve its algorithmic complexity.
+3. Measure before and after using the same data.
+4. Measure peak memory and explain any trade-off.
+5. Add a benchmark script that does not run as part of ordinary unit tests.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** optimize a data import pipeline. Set targets for throughput and memory, profile CPU and I/O, reduce unnecessary allocations, and produce a reproducible performance report.
 
-## 14. Flashcards
-- **Core idea:** Performance Optimization — Profiling.
-- **Runtime:** Optimize measured bottlenecks.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- Profiling versus benchmarking?
+- Why algorithmic complexity first?
+- What trade-offs does caching introduce?
+- Why can vectorization be faster?
+- Why must benchmarks use representative workloads?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [timeit](https://docs.python.org/3/library/timeit.html)
+- [Python profiling](https://docs.python.org/3/library/profile.html)
+- [tracemalloc](https://docs.python.org/3/library/tracemalloc.html)
+- [Python performance tips](https://docs.python.org/3/faq/programming.html#what-are-some-tips-for-optimizing-python-code)

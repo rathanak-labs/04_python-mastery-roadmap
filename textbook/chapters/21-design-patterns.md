@@ -1,113 +1,128 @@
-# Chapter 21: Design Patterns
+# Chapter 21 — Design Patterns and SOLID
+
+**Level:** Advanced · **Prerequisites:** Chapters 01–20 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Recognize recurring design pressures, apply composition and dependency inversion, implement Strategy/Adapter/Factory/Observer patterns, and avoid overengineering.
 
-## 1. Definition and mental model
-SOLID, composition, dependency inversion, factories, adapters, strategies, repositories, observers, injection. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. What a design pattern is—and is not
+A design pattern is a named, reusable way to organize collaboration between components under a recurring design pressure. It is not a mandatory class diagram. Patterns help teams communicate trade-offs. A simple function is better than a pattern-heavy design when the problem is simple.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Design Patterns provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+The central question is: **what is likely to change, and how can that change be isolated without making the current design harder to understand?**
 
-## 3. Python internals
-Patterns name recurring design pressures and trade-offs. They are communication tools, not mandatory templates.
+## 2. SOLID as design heuristics
+- **Single Responsibility:** a module/class should have one coherent reason to change.
+- **Open/Closed:** make likely variation possible without repeatedly editing stable core logic.
+- **Liskov Substitution:** a subtype must preserve the behavioral expectations of its base abstraction.
+- **Interface Segregation:** clients should not depend on methods they do not use.
+- **Dependency Inversion:** high-level policy should depend on abstractions, not directly on low-level implementation details.
 
-Objects collaborate through references and interfaces; dependency direction determines what can be replaced or tested. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+These are heuristics, not mechanical laws. Do not split a tiny class into five abstractions simply to satisfy a slogan.
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+## 3. Strategy pattern through callables
+Strategy allows an algorithm/policy to vary independently from the code that uses it:
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+~~~python
+from collections.abc import Callable
 
-print(demonstrate("trace this call"))
-```
+FeePolicy = Callable[[float], float]
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+def checkout(amount: float, fee_policy: FeePolicy) -> float:
+    if amount < 0:
+        raise ValueError("amount cannot be negative")
+    return amount + fee_policy(amount)
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+def no_fee(amount: float) -> float:
+    return 0.0
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+def percentage_fee(rate: float) -> FeePolicy:
+    return lambda amount: amount * rate
 
-## 7. Common mistakes and debugging
-Overusing patterns, speculative abstractions, inheritance tangles, global service locators.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+assert checkout(100, no_fee) == 100
+assert checkout(100, percentage_fee(0.03)) == 103
+~~~
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+Line-by-line:
+1. Callable describes a function accepting a float and returning a float.
+2. checkout accepts the policy as an input dependency.
+3. The core algorithm validates the amount and delegates fee calculation.
+4. no_fee is one strategy.
+5. percentage_fee creates a configured strategy using a closure.
+6. The caller selects the behavior without checkout knowing the concrete policy.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+A class-based strategy is appropriate when the policy has state or multiple operations. A plain callable is often more Pythonic for one operation.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+## 4. Adapter pattern
+An Adapter translates one interface into another. For example, a legacy payment provider might expose charge_cents while the application expects charge(amount). Write an adapter at the infrastructure boundary rather than scattering provider-specific conditionals through business logic.
 
-## 11. Real-world applications
-Payment providers, storage adapters, notification channels, pluggable policies.
+## 5. Factory pattern
+A factory centralizes object creation when construction is complex or varies by configuration. Do not create a factory that merely returns ClassName() with no added decision or lifecycle value. A simple constructor call is clearer.
+
+## 6. Repository pattern and dependency inversion
+A repository abstracts persistence operations behind an interface. The service depends on that interface; an in-memory fake or SQL-backed implementation can be injected:
+
+~~~python
+from typing import Protocol
+
+class UserRepository(Protocol):
+    def save(self, email: str) -> None:
+        ...
+
+class RegisterUser:
+    def __init__(self, repository: UserRepository):
+        self.repository = repository
+
+    def execute(self, email: str) -> None:
+        normalized = email.strip().casefold()
+        if "@" not in normalized:
+            raise ValueError("invalid email")
+        self.repository.save(normalized)
+~~~
+
+The application service does not depend on SQLite/PostgreSQL details. This improves unit testing and makes infrastructure replacement possible. Do not abstract a database behind a generic repository if the abstraction hides essential query semantics or creates a leaky ORM clone.
+
+## 7. Observer and event-driven design
+Observer allows subscribers to react to an event. It can decouple publishers from consumers, but introduces questions about delivery order, duplicate delivery, failure isolation, and lifecycle cleanup. For distributed systems, an in-memory callback is not a durable message queue. Use an outbox/queue pattern when reliable cross-process delivery is required.
+
+## 8. Common mistakes
+- Applying patterns before there is a real variation point.
+- Using inheritance where composition is simpler.
+- Building generic repositories that hide database capabilities.
+- Creating interfaces with one implementation and no likely testing/replacement seam.
+- Treating SOLID as a checklist.
+- Using an in-memory observer when durable delivery is required.
+
+## 9. Best practices and trade-offs
+Start with the simplest implementation. Introduce an abstraction when there are multiple implementations, a real boundary, or a testability need. Keep interfaces small and domain-oriented. Prefer dependency injection at composition roots. Document why a pattern exists and what change it isolates.
+
+Every abstraction has costs: more files, indirection, vocabulary, and places to navigate. A good abstraction reduces total change cost; a bad one merely moves complexity around.
+
+## 10. When to use / when not to use
+Use Strategy for interchangeable policies, Adapter for incompatible interfaces, Factory for complex creation, and Repository when persistence needs a meaningful boundary. Do not use patterns to decorate simple code with unnecessary layers.
+
+## 11. Language comparison
+- **C:** patterns are often expressed through structs/function pointers and explicit ownership conventions.
+- **Java:** GoF patterns are historically common due to class/interface-centric design; Python can often use functions/protocols with fewer classes.
+- **JavaScript:** closures and object composition support many of the same patterns.
+- **PHP:** interfaces, traits, and dependency injection containers support similar structures.
 
 ## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+1. Implement checkout with two fee strategies.
+2. Adapt a legacy shipping API to a clean internal interface.
+3. Create a factory only if configuration makes construction nontrivial.
+4. Inject an in-memory repository into a service test.
+5. Document which design principle the abstraction supports and its cost.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** refactor a tightly coupled notification module to support email and SMS providers. Keep domain policy independent of provider SDKs and test each behavior without network access.
 
-## 14. Flashcards
-- **Core idea:** Design Patterns — SOLID.
-- **Runtime:** Patterns name recurring design pressures and trade-offs.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- What problem does Strategy solve?
+- Explain dependency inversion.
+- Why is composition often preferred?
+- When is a repository abstraction harmful?
+- What does Liskov substitutability mean in behavior, not syntax?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [PEP 20: The Zen of Python](https://peps.python.org/pep-0020/)
+- [PEP 544: Protocols](https://peps.python.org/pep-0544/)
+- [Python classes and inheritance](https://docs.python.org/3/tutorial/classes.html)

@@ -1,113 +1,119 @@
-# Chapter 24: Software Architecture
+# Chapter 24 — Software Architecture
+
+**Level:** Advanced · **Prerequisites:** Chapters 01–23 · **Python:** 3.11+
 
 ## Learning outcomes
-After this chapter, you should be able to explain the central mechanism, predict runtime behavior, build a tested example, diagnose a common failure, and defend your design choices.
+Identify system boundaries, design dependency direction, compare layered and hexagonal architectures, separate domain policy from infrastructure, use architecture decision records, and evolve a modular application without premature distribution.
 
-## 1. Definition and mental model
-Boundaries, layered/hexagonal architecture, domain modeling, dependency direction, configuration, observability, ADRs. Think of this topic as a set of mechanisms that let a developer express intent while making behavior understandable to both Python and the next person maintaining the code.
+## 1. What architecture is
+Software architecture is the set of important structures and decisions that shape how a system is built and changed. It includes modules, dependencies, runtime components, data ownership, deployment boundaries, and quality attributes such as reliability, security, performance, and maintainability.
 
-## 2. Why it exists and what problem it solves
-Programs must represent information, coordinate work, isolate change, and handle failure. Software Architecture provides a vocabulary and tools for a recurring class of problems. Use it when it makes the program clearer, safer, or easier to evolve; do not add complexity merely to demonstrate a feature.
+Architecture is not a diagram alone. It is a set of decisions with consequences.
 
-## 3. Python internals
-Architecture manages change by isolating decisions and making dependencies visible. Good boundaries improve testability and replaceability.
+## 2. Start with requirements and change pressures
+Before selecting a pattern, identify:
+- users and important workflows;
+- business rules and invariants;
+- data ownership and consistency needs;
+- expected scale and latency;
+- security and privacy constraints;
+- operational and deployment constraints;
+- likely areas of change.
 
-Architecture is a dependency graph between modules and runtime components; dependency direction determines test/replacement seams. Language guarantees are the contract. CPython details can explain behavior and performance, but should not be mistaken for guarantees made by every Python implementation.
+A system designed for a single team and one database may not need the complexity of microservices. Architecture should follow actual requirements and organizational constraints.
 
-## 4. Syntax and worked example
-Predict the result before running this example. Then change an input and predict again.
+## 3. Layered architecture
+A common arrangement is:
+- presentation/API layer;
+- application/service layer;
+- domain layer;
+- infrastructure/persistence layer.
 
-```python
-def demonstrate(value):
-    """A minimal starting point: replace with a domain-specific example."""
-    result = value
-    return result
+The important rule is dependency direction. Domain rules should not need to import a web framework or a database driver. Infrastructure implements interfaces used by higher-level policy.
 
-print(demonstrate("trace this call"))
-```
+~~~text
+HTTP / CLI
+    |
+application services
+    |
+domain rules
+    ^
+    |
+repository / external adapters
+~~~
 
-Trace each statement in order: identify names, objects, function calls, branches, protocol operations, mutations, and returned values. Distinguish changing an object's state from rebinding a name. For production code, add clear names, type hints where useful, and tests.
+The diagram is conceptual: dependency inversion means implementation details satisfy abstractions required by policy. Keep boundaries explicit and avoid circular dependencies.
 
-## 5. Memory / resource visualization
-```text
-namespace or local frame
-    name ───────────────┐
-                        ▼
-                  Python object
-                  state + behavior
-```
-Names refer to objects; they are not independent boxes containing copied values. For resource-oriented topics, also identify who owns the file, socket, lock, connection, or task and when it is released.
+## 4. Hexagonal architecture and ports/adapters
+Hexagonal architecture describes an application core surrounded by adapters. A **port** is an interface through which the core communicates; an **adapter** implements that interface for a specific technology.
 
-## 6. Execution flow
-1. Python evaluates the expression in the active frame.
-2. Names are resolved through the applicable namespace and scope rules.
-3. The operation, method, protocol, or library function executes.
-4. The program receives a value, mutates state, suspends, or raises an exception.
-5. Execution continues; object references and external resources follow their lifetime rules.
+For example, a RegisterUser service can depend on a UserRepository protocol. A SQLite adapter and an in-memory fake implement that protocol. The service is testable without a database. The abstraction is valuable because persistence is a real boundary; it is not automatically valuable for every internal helper.
 
-## 7. Common mistakes and debugging
-Premature microservices, circular dependencies, giant services, unnecessary abstractions, framework-coupled domain logic.
-Reproduce the issue with the smallest input. State expected versus actual behavior, inspect boundary values, and add a regression test before changing the implementation.
+## 5. Modular monolith versus microservices
+A modular monolith is one deployable application with well-defined internal module boundaries. It is often a strong starting point:
+- simpler local calls and transactions;
+- easier deployment and debugging;
+- fewer network failure modes;
+- clearer ownership than a tangled monolith.
 
-## 8. Best practices and trade-offs
-- Prefer readable, explicit code over clever compression.
-- Keep functions and components cohesive with clear responsibilities.
-- Validate untrusted input at system boundaries; make failure behavior intentional.
-- Follow PEP 8 and use names that communicate meaning.
-- Apply DRY when duplication represents the same knowledge; avoid speculative abstractions.
-- Know when not to use the feature: choose a simpler construct when it communicates the intent better.
+Microservices introduce independent deployment and scaling but also network latency, partial failure, service discovery, distributed tracing, data ownership, eventual consistency, versioning, and operational overhead. Split services when independent scaling, deployment, ownership, or fault isolation justify those costs.
 
-## 9. Performance and complexity
-Describe time and space complexity in terms of input size when applicable. Include allocation, I/O, serialization, synchronization, and database round trips when they dominate. Big-O describes growth, not measured wall-clock time. Profile realistic workloads before optimizing; do not invent benchmark results.
+## 6. Data ownership and consistency
+A database schema is an architectural boundary. Decide which component owns each piece of data and which operations must be atomic. Avoid multiple services directly mutating the same tables without clear ownership. Cross-service workflows may require events, sagas, idempotency, and compensating actions rather than one global ACID transaction.
 
-## 10. Comparisons with other languages
-- **C:** Python automates memory management and dynamic object behavior; C exposes lower-level memory and layout decisions.
-- **Java:** Both support object-oriented design, but Python is dynamically typed and uses runtime protocols extensively; Java relies more on compile-time types and explicit interfaces.
-- **JavaScript:** Both are dynamic languages with first-class functions, but object models and concurrency/runtime semantics differ.
-- **PHP:** Both are used for application development; Python is general-purpose, while PHP has a web-centric language/runtime history.
-These are broad comparisons, not claims that one language is universally better.
+## 7. Architecture Decision Records
+An ADR records:
+1. context/problem;
+2. decision;
+3. alternatives considered;
+4. consequences and trade-offs;
+5. conditions that would trigger reconsideration.
 
-## 11. Real-world applications
-Growing backends, multi-team codebases, migrations, long-lived products.
+This prevents future developers from having to rediscover why a decision was made. Keep ADRs short and factual.
+
+## 8. Observability and operability are architecture
+Logs, metrics, traces, health checks, configuration, and deployment strategy should be considered early. A system that works locally but cannot be diagnosed under failure is not production-ready. Correlation IDs connect events across components; metrics quantify behavior; traces show request paths.
+
+## 9. Common mistakes
+- Premature microservices.
+- Circular module dependencies.
+- Giant service classes that own unrelated workflows.
+- Domain logic coupled to framework request objects.
+- Abstractions with no meaningful seam.
+- Shared database writes across components without ownership.
+- Treating diagrams as proof that dependencies are clean.
+- Ignoring operability until deployment.
+
+## 10. Best practices and trade-offs
+Keep boundaries aligned with cohesive business capabilities. Make dependencies visible. Prefer a modular monolith until independent deployment or scaling has clear value. Keep architecture diagrams small and current. Record important decisions. Review architecture against concrete change requests and failure scenarios.
+
+Do not seek perfect abstraction. A good architecture makes common changes local and rare changes understandable.
+
+## 11. Language comparison
+- **C:** modular boundaries are often expressed through headers, compilation units, and explicit interfaces.
+- **Java:** packages/modules and dependency-injection frameworks support layered and hexagonal designs.
+- **JavaScript:** modules and service boundaries support similar approaches; runtime/deployment choices differ.
+- **PHP:** namespaces, service containers, and framework layers support modular application architecture.
 
 ## 12. Practice lab
-1. **Trace:** Write the value and reference/state changes after every statement.
-2. **Implement:** Build a small feature using this chapter's central mechanism.
-3. **Test:** Cover an ordinary case, an empty case, a boundary case, and an invalid/failure case.
-4. **Refactor:** Improve naming and separation of concerns without changing observable behavior.
-5. **Explain:** Write a short note describing why your implementation is correct.
+1. Draw the dependency graph of an existing project.
+2. Identify domain rules that import infrastructure details.
+3. Extract a port/protocol and implement a fake adapter.
+4. Write an ADR comparing modular monolith and microservices for a specific workload.
+5. Add health checks, request IDs, logs, and a basic operational runbook.
 
-## 13. Interview questions
-- Explain the mechanism without treating syntax as the entire explanation.
-- What does Python do internally when this feature is used?
-- Give a common bug and explain how you would reproduce and prevent it.
-- Analyze time/space complexity and identify the dominant real-world cost.
-- When would you choose an alternative, and what trade-off would you accept?
+**Challenge:** design the architecture for an inventory platform with API, domain services, repository, background worker, and reporting. Define data ownership, transaction boundaries, failure modes, and deployment topology. Explain why each boundary exists.
 
-## 14. Flashcards
-- **Core idea:** Software Architecture — Boundaries.
-- **Runtime:** Architecture manages change by isolating decisions and making dependencies visible.
-- **Engineering rule:** choose the simplest explicit design that preserves correctness and maintainability.
-
-## 15. Self-check quiz
-1. Explain the problem this feature solves in two sentences.
-2. Predict behavior for empty, boundary, and invalid input.
-3. Identify the object/reference or resource lifetime that matters.
-4. Name one performance cost and one maintainability trade-off.
-
-## 16. Challenge
-Build a small production-shaped component using this topic. Include tests, a README explaining the design, and limitations. Review it against [engineering standards](../../docs/ENGINEERING-STANDARDS.md).
+## Interview check
+- What is a bounded context or module boundary?
+- Explain dependency inversion with a concrete example.
+- Modular monolith versus microservices?
+- Why are distributed transactions difficult?
+- What belongs in an ADR?
+- How does observability influence architecture?
 
 ## Further reading
-- [Python tutorial](https://docs.python.org/3/tutorial/)
-- [Python language reference](https://docs.python.org/3/reference/)
-- [Python standard library](https://docs.python.org/3/library/)
-- [PEP 8 — Style Guide](https://peps.python.org/pep-0008/)
-
-## Completion evidence
-- [ ] I can explain the mechanism without notes.
-- [ ] I can trace execution and relevant memory/resource behavior.
-- [ ] I completed the lab and challenge.
-- [ ] Tests cover normal, boundary, and failure behavior.
-- [ ] I can discuss complexity and an alternative.
-- [ ] I recorded evidence in [PROGRESS.md](../../PROGRESS.md).
+- [Python packages and modules](https://docs.python.org/3/tutorial/modules.html)
+- [PEP 544: structural protocols](https://peps.python.org/pep-0544/)
+- [Martin Fowler: Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/)
+- [Twelve-Factor App](https://12factor.net/)
