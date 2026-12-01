@@ -1,4 +1,7 @@
-from functools import wraps
+from collections.abc import Callable
+from functools import lru_cache, wraps
+from inspect import signature
+from typing import ParamSpec, TypeVar
 
 
 def announce(func):
@@ -16,11 +19,6 @@ def add(left, right):
 
 assert add(2, 3) == 5
 
-
-from collections.abc import Callable
-from functools import lru_cache
-from inspect import signature
-from typing import ParamSpec, TypeVar
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -139,7 +137,7 @@ def count_calls(func):
         calls += 1
         return func(*args, **kwargs)
 
-    wrapper.call_count = lambda: calls
+    wrapper.call_count = lambda: calls  # type: ignore[attr-defined]
     return wrapper
 
 
