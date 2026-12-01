@@ -12,7 +12,7 @@ python textbook/examples/04-modules-and-packages.py
 python textbook/examples/05-object-oriented-programming.py
 ~~~
 
-Examples 06–25 follow the same numbered convention in this directory. Run only the examples whose optional dependencies are installed. The networking example is intentionally a function demonstration and does not issue a request unless called. The plotting example writes an image file.
+Examples 06–25 follow the same numbered convention in this directory. Install optional topic dependencies when needed:\n\n~~~bash\npython -m pip install -e ".[analysis]"  # NumPy, pandas, Matplotlib\npython -m pip install -e ".[ml]"        # scikit-learn\npython -m pip install -e ".[web]"       # FastAPI and Pydantic\n~~~\n\nThe networking example defines a helper but does not issue a request unless called. The plotting example writes an image file. CI skips pandas/Matplotlib examples when those optional packages are absent.
 
 ## Example index
 

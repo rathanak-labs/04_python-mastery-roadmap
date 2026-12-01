@@ -5,12 +5,15 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "python-mastery-roadmap"
 version = "0.1.0"
-description = "Exercises for a 25-module Python mastery curriculum"
+description = "A research-expanded 25-chapter Python mastery textbook and engineering curriculum"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+analysis = ["numpy>=1.26", "pandas>=2.0", "matplotlib>=3.8"]
+ml = ["scikit-learn>=1.4"]
+web = ["fastapi>=0.110", "pydantic>=2"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
