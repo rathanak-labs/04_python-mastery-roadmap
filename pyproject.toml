@@ -24,7 +24,7 @@ packages = []
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "exercises/solutions/library_demo/src"]
 addopts = "-ra"
 
 [tool.ruff]
