@@ -163,3 +163,49 @@ Tests should target your application function, not merely Python's built-in int;
 1. Which test layer would verify SQL integration?
 2. Why is a sleep-based test flaky?
 3. How can excessive mocking create false confidence?
+
+
+## 14. Worked execution trace: isolate file-based tests with tmp_path
+
+~~~python
+from pathlib import Path
+
+
+def save_message(path: Path, message: str) -> None:
+    path.write_text(message, encoding="utf-8")
+
+
+def test_save_message(tmp_path):
+    target = tmp_path / "message.txt"
+
+    save_message(target, "hello")
+
+    assert target.read_text(encoding="utf-8") == "hello"
+~~~
+
+**Why this test is reliable:** pytest provides a unique temporary directory through the `tmp_path` fixture. The test writes only inside that directory, so it does not depend on a developer's working files and does not leave a permanent artifact in the repository.
+
+**Line-by-line**
+1. Import `Path` so the function accepts a path object rather than manually concatenating strings.
+2. `save_message` receives the destination and content as explicit inputs.
+3. `write_text` writes UTF-8 text and closes the file.
+4. pytest injects the `tmp_path` fixture into the test function.
+5. The `/` operator builds a child path using platform-aware path rules.
+6. The test performs the action.
+7. The assertion reads the result and checks the observable contract.
+
+**Isolation model**
+
+~~~text
+pytest test invocation
+   |
+   +-- unique tmp_path
+          |
+          +-- message.txt
+~~~
+
+The fixture's temporary directory is managed by pytest. Each test gets an isolated location, which helps prevent order-dependent file collisions.
+
+**Extension:** test an empty message, Unicode text, and a path whose parent directory does not exist. Decide whether the production function should create parent directories or require the caller to do so. That decision belongs in the function contract.
+
+**Testing principle:** test your own behavior, not Python's `Path.write_text` implementation. Add failure-path tests only for failures your function promises to handle.
