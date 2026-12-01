@@ -1,6 +1,12 @@
 import asyncio
-
-from contextlib import contextmanager
+from contextlib import (
+    ExitStack,
+    asynccontextmanager,
+    closing,
+    contextmanager,
+    nullcontext,
+    suppress,
+)
 
 
 @contextmanager
@@ -15,14 +21,6 @@ def managed_value(value):
 with managed_value("resource") as resource:
     assert resource == "resource"
 
-
-from contextlib import (
-    ExitStack,
-    asynccontextmanager,
-    closing,
-    nullcontext,
-    suppress,
-)
 
 
 # A class-based manager receives exception details and does not suppress them.
