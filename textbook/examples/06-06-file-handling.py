@@ -54,12 +54,12 @@ with tempfile.TemporaryDirectory() as temporary_directory:
     assert binary_path.read_bytes() == payload
 
     # The text-stream position is a cookie to save and restore.
-    stream = StringIO("alpha\nbeta\n")
-    first_line = stream.readline()
-    saved_position = stream.tell()
-    second_line = stream.readline()
-    stream.seek(saved_position)
-    assert stream.readline() == second_line
+    memory_stream = StringIO("alpha\nbeta\n")
+    first_line = memory_stream.readline()
+    saved_position = memory_stream.tell()
+    second_line = memory_stream.readline()
+    memory_stream.seek(saved_position)
+    assert memory_stream.readline() == second_line
     assert first_line == "alpha\n"
 
     # CSV handles commas, quotes, and embedded newlines correctly.
