@@ -163,3 +163,19 @@ score = model.score(X_test, y_test)
 6. score evaluates on held-out examples without fitting on them.
 
 features and labels must be defined from a real dataset. For temporal or grouped observations, choose a time-aware/group-aware split rather than random splitting.
+## Study checkpoint
+
+**Key takeaways**
+- Define the target and decision before choosing a model.
+- Split data before fitting data-dependent preprocessing.
+- Choose metrics based on error costs and compare with a baseline.
+
+**Flashcards**
+- Q: What is data leakage? A: Evaluation information improperly influences model fitting or selection.
+- Q: Precision? A: True positives divided by predicted positives.
+- Q: Recall? A: True positives divided by actual positives.
+
+**Mini quiz**
+1. Why is accuracy misleading for imbalanced classes?
+2. When should a time-based split replace random splitting?
+3. Why should the final test set not be used for repeated tuning?

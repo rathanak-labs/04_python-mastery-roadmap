@@ -174,3 +174,19 @@ def create_user(payload: UserInput):
 9. Return a serializable response mapping.
 
 This teaching sample omits persistence and authentication. Add both before treating it as a real user-registration endpoint.
+## Study checkpoint
+
+**Key takeaways**
+- HTTP handlers translate transport concerns; services own application behavior.
+- Authentication identifies a principal; authorization checks permission.
+- Security must be enforced server-side at each resource/action boundary.
+
+**Flashcards**
+- Q: What is dependency injection? A: Supplying a component's dependencies from outside.
+- Q: What does 201 mean? A: A resource was created successfully.
+- Q: Is CORS authentication? A: No; it is a browser cross-origin policy.
+
+**Mini quiz**
+1. Why keep business logic outside route functions?
+2. What is the difference between 401 and 403?
+3. Why is a modular monolith often a sensible starting point?

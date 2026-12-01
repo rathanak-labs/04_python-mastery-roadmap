@@ -150,3 +150,19 @@ with sqlite3.connect(":memory:") as db:
 8. fetchone returns a row tuple; [0] selects its first column.
 
 For a concurrent production database, confirm the engine's isolation/locking semantics and enforce the invariant transactionally.
+## Study checkpoint
+
+**Key takeaways**
+- Constraints protect invariants at the data layer.
+- Parameterized queries separate SQL structure from values.
+- Transactions group related changes; keep them short and understand isolation.
+
+**Flashcards**
+- Q: What does ACID stand for? A: Atomicity, Consistency, Isolation, Durability.
+- Q: Why parameterize SQL? A: Prevent values from being interpreted as SQL syntax.
+- Q: What is an index trade-off? A: Faster reads for some queries, with storage and write costs.
+
+**Mini quiz**
+1. Why isn't read-then-write automatically concurrency-safe?
+2. What is an N+1 query?
+3. Why inspect a query plan before adding indexes?

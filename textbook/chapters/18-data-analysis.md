@@ -142,3 +142,19 @@ print(summary)
 7. print displays the resulting two-row summary.
 
 Check row counts, missing data, and key uniqueness before grouping or joining. This example requires pandas, which is an optional third-party dependency.
+## Study checkpoint
+
+**Key takeaways**
+- NumPy arrays provide typed numeric buffers and vectorized operations.
+- pandas GroupBy follows split-apply-combine.
+- Missingness, join cardinality, units, and data leakage must be handled explicitly.
+
+**Flashcards**
+- Q: What is broadcasting? A: Shape-compatible array operations without necessarily copying expanded data.
+- Q: What is a view? A: An array view that can share an underlying data buffer.
+- Q: What is GroupBy aggregation? A: Reducing each group to summary values.
+
+**Mini quiz**
+1. Why can a many-to-many join increase row count?
+2. Why is pd.NA ambiguous in a boolean context?
+3. What checks should happen before analysis?

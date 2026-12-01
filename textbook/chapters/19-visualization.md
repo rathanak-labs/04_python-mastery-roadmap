@@ -130,3 +130,19 @@ fig.savefig("revenue.png", dpi=150)
 7. savefig renders the figure to an image file.
 
 A line chart is appropriate because the categories are ordered months. For unrelated categories, use a sorted bar chart. This example requires Matplotlib.
+## Study checkpoint
+
+**Key takeaways**
+- Choose visual encodings that communicate comparisons accurately.
+- Figure, Axes, Axis, and Artist are distinct Matplotlib concepts.
+- Units, baselines, sample size, and uncertainty are part of the chart's meaning.
+
+**Flashcards**
+- Q: What is a Figure? A: The overall plotting canvas.
+- Q: What is an Axes? A: A plotting region with coordinate system.
+- Q: Why label units? A: Values without units are ambiguous and easy to misinterpret.
+
+**Mini quiz**
+1. Which chart suits an ordered time series?
+2. Why do bar charts generally start at zero?
+3. How can a chart hide uncertainty or sample-size differences?
