@@ -15,6 +15,13 @@ analysis = ["numpy>=1.26", "pandas>=2.0", "matplotlib>=3.8"]
 ml = ["scikit-learn>=1.4"]
 web = ["fastapi>=0.110", "pydantic>=2"]
 
+# This repository is a textbook, not an importable Python library.
+# Explicitly disable automatic flat-layout discovery so setuptools does not
+# mistake documentation directories (for example, curriculum/ and tests/)
+# for distributable Python packages.
+[tool.setuptools]
+packages = []
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
