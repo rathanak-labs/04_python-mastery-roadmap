@@ -18,7 +18,7 @@ Beginner Practice Set.
 | Contact book | ContactBook | Case-insensitive names; duplicate additions rejected; missing lookup returns None |
 | JSON settings | load_json_settings(path, defaults) | Missing file returns defaults; file values override defaults; malformed JSON and non-object roots fail visibly |
 
-Run beginner tests with `python -m pytest tests/test_beginner_solutions.py`.
+Run beginner tests with **python -m pytest tests/test_beginner_solutions.py**.
 
 ## Easy set
 
@@ -34,22 +34,41 @@ assumptions, error behavior, run commands, and complexity notes.
 | Custom iterator | BatchIterator(items, batch_size) | Implements iterator protocol; positive batch size; does not read ahead |
 | Module CLI | python -m exercises.solutions.easy | Counts records from a JSON or CSV file and prints a JSON summary |
 
-Run easy tests with `python -m pytest tests/test_easy_solutions.py`.
+Run easy tests with **python -m pytest tests/test_easy_solutions.py**.
+
+## Intermediate set
+
+See [the Level 3 exercise contracts and explanations](../intermediate/README.md).
+
+| Exercise | Public API / entry point | Main learning objective |
+|---|---|---|
+| CSV import pipeline | import_customer_csv | Row-level validation while preserving valid records |
+| Installable library + CLI | record-tools | src-layout packaging and console-script entry point |
+| Iterator/generator pipeline | PairwiseIterator, iter_normalized_words, iter_word_counts | Iterator protocol, lazy production, aggregation |
+| Retry decorator | retry | ParamSpec typing, exception policy, functools.wraps |
+| Temporary configuration | temporary_config | Guaranteed restoration through context manager cleanup |
+| Typed service | UserService, UserRepository | Structural typing and dependency inversion |
+| Algorithms | binary_search, bfs_shortest_path, top_k_frequent | Correctness and complexity analysis |
+
+Run the intermediate tests with **python -m pytest tests/test_intermediate_solutions.py**.
+The installable package has its own tests under library_demo/tests and is
+included in the repository's CI workflow.
 
 ## Run the tests
 
 From the repository root:
 
-```bash
+~~~bash
+python -m pytest
+~~~
+
+Or run individual suites:
+
+~~~bash
 python -m pytest tests/test_beginner_solutions.py
 python -m pytest tests/test_easy_solutions.py
-```
-
-Or run the beginner test module with the standard library:
-
-```bash
-python -m unittest tests.test_beginner_solutions
-```
+python -m pytest tests/test_intermediate_solutions.py
+~~~
 
 ## Complexity notes
 
@@ -69,6 +88,11 @@ python -m unittest tests.test_beginner_solutions
 - JSON Lines: O(n) total time and O(m) additional memory for the largest individual line/object; records are yielded lazily.
 - BatchIterator: O(b) auxiliary space for batch size b; it consumes at most one batch per call to next().
 
+### Intermediate
+
+See the [Level 3 complexity table](../intermediate/README.md#complexity), including
+the BFS parent-pointer strategy and the sorting-based top-k implementation.
+
 The complexity statements describe expected built-in dictionary behavior under
 ordinary hashing assumptions. They are not wall-clock guarantees.
 
@@ -80,3 +104,4 @@ ordinary hashing assumptions. They are not wall-clock guarantees.
 - The guessing-game evaluator consumes an iterable lazily and stops at the configured attempt limit.
 - Easy-level parsing distinguishes syntax/format errors from structurally invalid records. CSV values remain strings to avoid implicit data conversion.
 - The JSON Lines generator and batch iterator make consumption demand-driven, limiting unnecessary reads and intermediate storage.
+- Intermediate examples emphasize contracts, cleanup guarantees, dependency inversion, and explicit complexity assumptions.
