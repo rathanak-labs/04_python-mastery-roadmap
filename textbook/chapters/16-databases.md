@@ -231,3 +231,307 @@ with sqlite3.connect(":memory:") as db:
 **Test the failure path:** create a destination ID that does not exist, attempt the transfer, then query the source balance. It must remain unchanged because the debit was rolled back.
 
 **Production considerations:** define currency representation carefully (usually integer minor units or a suitable decimal type), handle concurrent transfers using the target engine's isolation/locking semantics, and avoid catching exceptions merely to continue with a partially valid transaction. Connection lifetime and transaction lifetime are separate concerns.
+
+
+## 14. The DB-API execution model and resource ownership
+
+Python's DB-API 2.0 (PEP 249) gives different database drivers a broadly familiar interface. The exact capabilities and behavior still depend on the driver.
+
+```text
+Application service
+       |
+       v
+Connection  -- owns a database session / transaction context
+       |
+       +---- Cursor / execute operation
+                    |
+                    v
+             SQL + bound parameters
+                    |
+                    v
+               Database engine
+                    |
+             rows / row count
+                    |
+                    v
+              fetch methods
+```
+
+A connection represents a session with the database. A cursor represents an execution context for statements and fetching results. A cursor is not the database itself, and a Python connection object is not necessarily a single physical network socket in a pooled driver.
+
+Important DB-API concepts:
+- `connect()` creates or obtains a connection.
+- `cursor()` creates a cursor when the driver requires one; SQLite conveniently allows executing directly on its connection.
+- `execute()` runs one statement with parameters.
+- `executemany()` applies a statement to multiple parameter sets; driver implementations may optimize it differently.
+- `fetchone()`, `fetchmany()`, and `fetchall()` retrieve result rows.
+- `commit()` makes the current transaction durable according to engine settings.
+- `rollback()` abandons the current transaction's uncommitted changes.
+- `close()` releases the connection/cursor resource.
+
+A connection context manager commonly controls transaction commit/rollback, not necessarily connection closure. In `sqlite3`, leaving `with connection:` commits on success or rolls back on an exception, but does not close the connection. Make ownership and closure explicit. A common pattern for a short-lived SQLite connection is `contextlib.closing()` around the connection, with the connection context nested inside it.
+
+## 15. SQLite: embedded database, not a miniature PostgreSQL server
+
+SQLite is an embedded relational database engine. It stores data in a local database file (or in-memory database) and runs inside the application process. It is excellent for learning, tests, desktop/mobile applications, local tools, and many single-node workloads.
+
+SQLite and PostgreSQL are both relational databases, but differ operationally:
+- SQLite is embedded and file-based; PostgreSQL is a separate server process accessed over a network.
+- SQLite has database-file locking and a different concurrency model; PostgreSQL coordinates concurrent sessions with MVCC and row-level locking mechanisms.
+- SQLite's dynamic typing and type affinity differ from PostgreSQL's richer static type system.
+- PostgreSQL provides server-side roles, privileges, extensions, replication, and operational tooling beyond SQLite's scope.
+
+Enable SQLite foreign-key enforcement on each connection when using it; do not assume a declared foreign key is being enforced unless the setting is enabled. Configure connection options deliberately, including timeout and journaling policy, and test with the same settings used in deployment.
+
+WAL (write-ahead logging) can improve reader/writer coexistence for many SQLite workloads, but it does not make SQLite a multi-writer server database. Choose it based on workload and operational constraints, not as a magic performance switch.
+
+## 16. PostgreSQL connection and parameter conventions
+
+PostgreSQL is a client/server database. A Python application typically uses a driver such as Psycopg. Install and configure the driver as an application dependency; do not assume it is part of the standard library.
+
+A simplified Psycopg 3 example:
+
+```python
+import psycopg
+
+with psycopg.connect("postgresql://app:secret@localhost/shop") as connection:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT id, sku FROM products WHERE sku = %s",
+            ("SKU-001",),
+        )
+        rows = cursor.fetchall()
+```
+
+The `%s` is Psycopg's parameter placeholder, not Python string interpolation. Do not replace it with an f-string. Placeholder syntax is driver-specific: SQLite uses `?` in the examples in this chapter; Psycopg uses `%s` for values.
+
+Do not hard-code credentials in source code or commit them to Git. Use a secrets manager or deployment-provided environment/configuration, rotate credentials, grant least privilege, and require encrypted transport when connecting across untrusted networks. A connection string can contain credentials; redact it from logs and exception reporting.
+
+## 17. Transactions: ownership, savepoints, and failure boundaries
+
+A transaction should have one clear owner. Decide which layer begins, commits, or rolls back it. A repository method that silently commits each statement can make it impossible for a service to combine several repository operations into one atomic business action.
+
+A savepoint provides a rollback point inside a larger transaction. It is useful when one sub-operation may fail while the caller wants to recover and continue the outer transaction. Savepoints do not replace a well-designed transaction boundary.
+
+```sql
+BEGIN;
+UPDATE orders SET status = 'processing' WHERE id = 10;
+SAVEPOINT optional_step;
+-- attempt an optional operation
+ROLLBACK TO SAVEPOINT optional_step;
+RELEASE SAVEPOINT optional_step;
+COMMIT;
+```
+
+The example rolls back only work after the savepoint; the earlier order status change remains eligible to commit. Savepoint syntax and behavior are broadly standardized but check the target engine and driver.
+
+Never hold a transaction open while waiting for a user, making an HTTP call, or performing slow unrelated work. The longer a transaction lives, the longer it can retain locks or snapshots and interfere with other sessions.
+
+## 18. Isolation anomalies and concurrency-safe invariants
+
+Isolation levels describe how concurrent transactions observe each other's changes. Common anomaly terms:
+- **Dirty read:** observe another transaction's uncommitted changes.
+- **Non-repeatable read:** repeat a row read and see a different committed value.
+- **Phantom:** repeat a predicate query and see a changed set of matching rows.
+- **Lost update:** one transaction overwrites another transaction's update based on stale data.
+- **Write skew:** individually valid concurrent writes jointly violate a multi-row invariant.
+
+Engine names for isolation levels do not guarantee identical behavior across vendors. Read the target database's documentation and test critical invariants under concurrent load.
+
+Prefer expressing a simple invariant in one conditional write when possible:
+
+```sql
+UPDATE inventory
+SET available = available - :requested
+WHERE sku = :sku AND available >= :requested;
+```
+
+Then verify exactly one row was updated. This removes the unsafe gap between a separate read and write for this single-row reservation. For multi-row invariants, use suitable constraints, locking, optimistic version columns, or stronger isolation. Retry serialization/deadlock failures only by retrying the entire transaction, with bounded attempts and a safe transaction function.
+
+## 19. Index structures, selectivity, and query plans
+
+An index is an auxiliary structure the engine maintains to locate rows efficiently. Many relational engines use B-tree indexes by default, though other index types exist for specialized workloads.
+
+Index design is a workload decision:
+1. Identify frequent and slow queries.
+2. Inspect predicates, joins, ordering, and selected columns.
+3. Examine the query plan with representative data.
+4. Add or adjust an index.
+5. Measure read improvement and write/storage cost.
+6. Recheck plans after data volume and distribution change.
+
+Selectivity describes how effectively a predicate narrows candidate rows. An index on a column with very few distinct values may be less useful than one on a selective column, depending on the engine, table size, and query.
+
+A composite index on `(customer_id, created_at)` can support a lookup by customer and a date range/order within that customer. It may not efficiently support a predicate on `created_at` alone because the leading column is not constrained. This is the leftmost-prefix intuition; exact planner choices depend on the database.
+
+Use `EXPLAIN` to inspect a plan. Some engines support `EXPLAIN ANALYZE`, which actually executes the query and reports observed work; use it carefully for expensive or mutating statements. A sequential scan is not automatically bad—scanning a small table can be cheaper than using an index.
+
+## 20. Pagination: offset versus keyset
+
+Offset pagination is simple:
+
+```sql
+SELECT id, created_at, total
+FROM orders
+ORDER BY created_at, id
+LIMIT :page_size OFFSET :offset;
+```
+
+But a large offset may require the engine to walk past many rows, and concurrent inserts/deletes can make pages shift between requests.
+
+Keyset (seek) pagination asks for rows after the last seen ordering key:
+
+```sql
+SELECT id, created_at, total
+FROM orders
+WHERE (created_at, id) > (:last_created_at, :last_id)
+ORDER BY created_at, id
+LIMIT :page_size;
+```
+
+The ordering must be deterministic and include a unique tie-breaker such as the primary key. The comparison syntax shown is supported by PostgreSQL; for portable SQL or SQLite versions where row-value comparisons are unsuitable, write the equivalent lexicographic predicate explicitly. Keyset pagination is often more stable and efficient for deep traversal, but it is less convenient for jumping directly to an arbitrary page number.
+
+## 21. ORM behavior: identity maps, lazy loading, and N+1
+
+An ORM can map rows to Python objects and track changes, but it introduces its own runtime behavior. Some ORMs maintain an identity map so one database row corresponds to one in-memory object within a session. Lazy relationships may execute SQL only when an attribute is accessed.
+
+The N+1 problem occurs when code performs one query to load N parent records and then one additional query per parent to load related data. A loop that appears to access Python attributes can therefore issue hundreds of SQL round trips.
+
+Use eager loading, joins, batching, or explicit projections when the access pattern is known. Inspect generated SQL and count queries in tests. An ORM does not remove the need to understand joins, transaction ownership, indexes, locking, and query plans.
+
+Use raw SQL when it expresses a critical query more clearly or when the ORM abstraction becomes awkward; keep parameter binding and transaction rules intact. Do not mix ad hoc commits with an ORM-managed session unless its transaction contract explicitly supports that pattern.
+
+## 22. Schema migrations and compatibility
+
+A schema migration is a versioned change to the database structure or data. A migration history lets each environment move from a known schema version to another reproducibly.
+
+A safe production change often follows an expand-and-contract sequence:
+1. Add a new nullable column/table or compatible structure.
+2. Deploy application code that can read old and new forms.
+3. Backfill data in bounded batches.
+4. Switch reads/writes to the new representation.
+5. Verify no old code depends on the old structure.
+6. Remove obsolete schema only in a later migration.
+
+Large table rewrites and index creation can lock or consume resources depending on the engine. Learn the database's online/concurrent migration features. Back up data, rehearse migrations against realistic copies, monitor duration and lock waits, and have a tested recovery plan. A rollback script is not always equivalent to restoring data after a destructive migration.
+
+## 23. Connection pooling and service architecture
+
+Creating a network database connection can involve DNS, TCP, TLS, authentication, and session initialization. A connection pool amortizes that cost by reusing a bounded set of connections.
+
+A pool should have explicit maximum size, acquisition timeout, idle/lifetime policy, and health handling. Pool size is a concurrency limit: if every request can open an unbounded connection, the application can overwhelm the database. The correct pool size depends on database capacity, number of application instances, workload, and other clients.
+
+A typical architecture separates concerns:
+
+```text
+HTTP / CLI boundary
+        |
+        v
+Application service  -- owns business transaction
+        |
+        v
+Repository           -- SQL and row mapping
+        |
+        v
+Connection / pool
+        |
+        v
+Database
+```
+
+Repositories should not hide transaction boundaries if a business operation spans multiple repositories. Pass a connection/session or unit-of-work explicitly when the service owns the transaction. Avoid sharing one connection concurrently across unrelated tasks unless the driver explicitly guarantees that usage.
+
+## 24. Testing database behavior
+
+Use a real database engine for integration tests of constraints, transactions, SQL dialect, locking, and query plans. SQLite in-memory tests are fast but cannot prove PostgreSQL behavior. Keep fast unit tests for pure validation and mapping, then add integration tests against the production engine in CI or a controlled test environment.
+
+Test:
+- constraints reject invalid rows;
+- parameter values are treated as data;
+- a failure midway through a transaction rolls back earlier writes;
+- concurrent reservations cannot overdraw inventory;
+- migrations apply from the previous supported schema;
+- pagination handles equal sort keys and changing data;
+- repository methods do not accidentally issue N+1 queries;
+- connections are returned/closed after failures.
+
+Tests should create isolated schemas or databases, use deterministic fixtures, and clean up reliably. Avoid sharing mutable database state between tests. For concurrency tests, coordinate workers with barriers/events rather than arbitrary sleeps.
+
+## 25. Memory, execution flow, and performance
+
+A database query crosses a process or library boundary. Python constructs SQL and parameter objects; the driver encodes and sends a request; the engine parses/plans/executes it; rows are transferred and decoded into Python objects.
+
+```text
+Python values + SQL text
+          |
+          v
+DB driver parameter binding
+          |
+          v
+Database parse / plan / execute
+          |
+          v
+Rows encoded for transport
+          |
+          v
+Driver decodes Python row objects
+          |
+          v
+Application consumes rows
+```
+
+For a result with N rows, `fetchall()` can require O(N) Python-side memory. `fetchmany(k)` or cursor iteration can bound application-side batches, although driver buffering behavior differs. A query that returns too many columns or rows wastes database work, network bandwidth, decoding time, and Python memory.
+
+The dominant cost is often round trips, not Python syntax. Reduce unnecessary queries, select only needed columns, batch writes, paginate, and use a pool when appropriate. Measure query latency and rows examined/returned, not only the Python function's total duration.
+
+## 26. Advanced practice, review, and references
+
+**Level 1 — Beginner**
+- Create a table, insert rows with parameters, select and update data.
+- Explain connection, cursor, row, and transaction.
+
+**Level 2 — Easy**
+- Add primary/foreign keys, UNIQUE, NOT NULL, and CHECK constraints.
+- Demonstrate commit and rollback.
+
+**Level 3 — Intermediate**
+- Implement a repository with pagination and row mapping.
+- Compare offset and keyset pagination.
+
+**Level 4 — Advanced**
+- Implement concurrency-safe inventory reservation.
+- Inspect query plans and design a composite index based on actual queries.
+
+**Level 5 — Interview**
+- Explain ACID, isolation anomalies, MVCC, optimistic locking, and lost updates.
+- Explain N+1, connection pooling, migration expand/contract, and why SQLite tests do not prove PostgreSQL behavior.
+
+**Level 6 — Real-world project**
+Build an inventory service backed by PostgreSQL and a local SQLite development/test adapter only where semantics are compatible. Include versioned migrations, repository/service separation, bounded connection pooling, safe transaction ownership, keyset pagination, query-count tests, and a concurrent reservation invariant.
+
+**Flashcards**
+- Q: Does `with sqlite3.connect(...)` close the connection? A: No; it manages transaction commit/rollback. Close the connection explicitly.
+- Q: What does a cursor do? A: Executes statements and exposes result-fetching operations.
+- Q: Why can an index slow writes? A: The engine must maintain the index when indexed data changes.
+- Q: What is keyset pagination? A: Fetching rows after the last seen ordered key rather than skipping an offset.
+- Q: What is the N+1 problem? A: One parent query followed by one query per parent for related data.
+- Q: Who should own a business transaction? A: Usually the application service that knows the full unit of work.
+
+**Mini quiz**
+1. Why should a connection context manager not be assumed to close every driver connection?
+2. Why is a conditional UPDATE safer than read-then-write for a single-row inventory invariant?
+3. Why might a sequential scan be the best query plan?
+4. Why must keyset pagination use a deterministic unique ordering?
+5. Why can a passing SQLite test still fail to represent PostgreSQL behavior?
+
+**Challenge:** implement a transfer service and inventory reservation service with rollback tests, concurrent workers, migrations, query-plan evidence, and an explanation of the isolation guarantees relied upon.
+
+**Additional official references**
+- [PEP 249 — Python Database API Specification v2.0](https://peps.python.org/pep-0249/)
+- [SQLite transactions](https://www.sqlite.org/lang_transaction.html)
+- [SQLite foreign key support](https://www.sqlite.org/foreignkeys.html)
+- [SQLite query planner](https://www.sqlite.org/queryplanner.html)
+- [PostgreSQL MVCC](https://www.postgresql.org/docs/current/mvcc.html)
+- [PostgreSQL indexes](https://www.postgresql.org/docs/current/indexes.html)
+- [PostgreSQL EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html)
+- [Psycopg 3 documentation](https://www.psycopg.org/psycopg3/docs/)
