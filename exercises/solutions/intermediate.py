@@ -120,7 +120,7 @@ def retry(
         raise TypeError("max_attempts must be an integer")
     if max_attempts < 1:
         raise ValueError("max_attempts must be at least 1")
-    if not exceptions or not all(
+    if not isinstance(exceptions, tuple) or not exceptions or not all(
         isinstance(exception, type) and issubclass(exception, Exception)
         for exception in exceptions
     ):
@@ -147,8 +147,8 @@ def temporary_config(
     """Apply temporary mapping values and restore prior state, even on errors."""
     missing = object()
     previous = {key: target.get(key, missing) for key in updates}
-    target.update(updates)
     try:
+        target.update(updates)
         yield target
     finally:
         for key, value in previous.items():
