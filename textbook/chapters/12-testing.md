@@ -209,3 +209,277 @@ The fixture's temporary directory is managed by pytest. Each test gets an isolat
 **Extension:** test an empty message, Unicode text, and a path whose parent directory does not exist. Decide whether the production function should create parent directories or require the caller to do so. That decision belongs in the function contract.
 
 **Testing principle:** test your own behavior, not Python's `Path.write_text` implementation. Add failure-path tests only for failures your function promises to handle.
+
+
+## 15. unittest: test cases, assertions, and discovery
+
+The standard-library `unittest` framework follows the xUnit family of testing tools. A test case is a class derived from `unittest.TestCase`; methods whose names begin with `test` are discovered as test methods.
+
+~~~python
+import unittest
+
+class ArithmeticTests(unittest.TestCase):
+    def test_addition(self):
+        self.assertEqual(2 + 3, 5)
+
+    def test_invalid_operation(self):
+        with self.assertRaises(ZeroDivisionError):
+            1 / 0
+~~~
+
+The framework creates a fresh test-case instance for each test method. The setup/teardown hooks run around each test:
+
+- `setUp()`: prepare state for one test.
+- `tearDown()`: release per-test resources.
+- `setUpClass()` / `tearDownClass()`: class-level setup and cleanup.
+- `addCleanup()`: register cleanup immediately after acquiring a resource.
+
+Prefer context managers or `addCleanup` when acquisition can fail partway through setup; cleanup should be registered as soon as the resource exists. Avoid mutable class-level state shared between test methods.
+
+Run tests with `python -m unittest` for discovery or `python -m unittest path.to.test_module` for a specific module. Discovery conventions depend on filenames and importable package layout; keep test modules discoverable and imports stable.
+
+## 16. pytest test discovery, assertions, and failure output
+
+pytest discovers files such as `test_*.py` and `*_test.py`, and functions or methods named `test_*`. Plain Python `assert` statements are rewritten to provide useful failure introspection.
+
+~~~python
+def add(left: int, right: int) -> int:
+    return left + right
+
+def test_add():
+    result = add(2, 3)
+    assert result == 5
+~~~
+
+The assertion checks behavior, not a particular implementation. If it fails, pytest reports the compared values and source expression. Keep test modules import-safe: importing a test module should define tests and helpers, not start servers, make network requests, or mutate production data.
+
+pytest and unittest can coexist. pytest can run many unittest.TestCase tests; choose one primary style per project where possible to reduce cognitive overhead.
+
+## 17. Fixtures: dependency setup, teardown, and scope
+
+A fixture is a function that supplies a dependency to a test. A fixture can use `yield` to split setup from cleanup:
+
+~~~python
+import pytest
+
+@pytest.fixture
+def temporary_config(tmp_path):
+    config = tmp_path / "app.ini"
+    config.write_text("[app]\nmode=test\n", encoding="utf-8")
+    yield config
+    config.unlink(missing_ok=True)
+~~~
+
+pytest runs the code before `yield`, provides the yielded value to the test, then runs cleanup after the test completes, including when the test fails. For a temporary file already managed by `tmp_path`, explicit unlinking is unnecessary in this particular example; it is shown to illustrate teardown syntax.
+
+Fixture scopes:
+- `function`: one fixture instance per test (default).
+- `class`: shared by tests in one class.
+- `module`: shared by tests in one module.
+- `package`: shared within a package.
+- `session`: shared for the test session.
+
+Broader scope can reduce expensive setup, but shared mutable state introduces coupling and order sensitivity. Scope a fixture as narrowly as practical. Use `autouse=True` sparingly because implicit dependencies can make tests harder to understand.
+
+Fixtures can depend on other fixtures. pytest resolves this dependency graph and tears fixtures down in reverse dependency order. This is useful for layered resources such as a temporary directory, database connection, and repository.
+
+## 18. Parametrization and test matrices
+
+Parametrization is useful when one behavioral rule must hold for many inputs. It makes the test matrix explicit:
+
+~~~python
+import pytest
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (" Ada ", "ada"),
+        ("GRACE", "grace"),
+        ("", ""),
+    ],
+)
+def test_normalize_username(raw: str, expected: str) -> None:
+    assert normalize_username(raw) == expected
+~~~
+
+Each parameter row becomes a separately reported test case. Give parameters meaningful IDs for large or complicated matrices. Avoid a giant Cartesian product of every possible value: select representative boundaries and equivalence classes, and use property-based tests when exploring broad input spaces is valuable.
+
+## 19. Mock, stub, fake, and spy
+
+These test doubles serve different purposes:
+
+- **Stub:** returns predetermined answers to drive a scenario.
+- **Fake:** has a lightweight working implementation, such as an in-memory repository.
+- **Mock:** records expected interactions and verifies that they occurred.
+- **Spy:** wraps or observes a real implementation while recording calls.
+
+Example with a mock:
+
+~~~python
+from unittest.mock import Mock
+
+sender = Mock()
+send_welcome(sender, "Ada")
+sender.send.assert_called_once_with("Welcome, Ada")
+~~~
+
+Mock at architectural boundaries: email gateways, clocks, payment providers, network clients, and repositories. Avoid mocking every method on objects created inside the function under test. Over-mocking couples tests to call sequences and can let incompatible real components go unnoticed.
+
+When patching with `unittest.mock.patch`, patch the name where the code under test looks it up, not necessarily where the original object was defined. A patch replaces a binding in a namespace; it does not globally replace every reference to the original object.
+
+## 20. Testing exceptions, warnings, and logs
+
+Test failure contracts deliberately:
+
+~~~python
+with pytest.raises(ValueError, match="positive"):
+    calculate_pages(-1)
+~~~
+
+The context manager fails the test if the expected exception does not occur. The `match` argument checks the exception message using a regular expression. Prefer stable, meaningful parts of messages rather than brittle full-message matching unless the exact message is a public contract.
+
+Use `pytest.warns` for expected warnings. Use `caplog` to inspect log records and levels. Avoid asserting incidental formatting or timestamps unless formatting is itself the behavior being tested.
+
+Test that an exception is raised at the correct boundary. Catching an exception too early can turn a failure into a misleading successful result.
+
+## 21. Temporary resources and deterministic cleanup
+
+Use pytest's `tmp_path` and `tmp_path_factory` for file tests, and standard-library `tempfile` when writing framework-independent code. Use temporary databases or transaction rollback for persistence tests.
+
+A resource test should verify the contract while ensuring cleanup occurs even on assertion failure. Context managers and fixture teardown are preferable to manual cleanup at the bottom of a test because failures can skip later statements.
+
+Avoid tests that write to fixed filenames in the repository or share one temporary database file between concurrent test workers. Unique paths and per-test transactions reduce collisions.
+
+## 22. Testing async code and concurrency
+
+An async test must await the coroutine being tested. pytest supports async tests through an async plugin such as pytest-asyncio; unittest provides `IsolatedAsyncioTestCase` in modern Python.
+
+~~~python
+import unittest
+
+class AsyncServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_fetch_value(self):
+        result = await fetch_value()
+        self.assertEqual(result, "ready")
+~~~
+
+Do not call `asyncio.run()` from inside an already-running event loop. Use the async test framework's event loop. Test cancellation, timeouts, and cleanup explicitly when they are part of the contract. Avoid arbitrary sleeps; coordinate with events, queues, barriers, or injected clocks so tests wait for conditions rather than guessed durations.
+
+A test that passes once is not enough for concurrent code. Repeat stress-sensitive tests where useful, but keep the primary assertions deterministic and avoid depending on a particular scheduler interleaving.
+
+## 23. Property-based testing and invariants
+
+Example-based tests assert selected input/output pairs. Property-based testing checks general rules over many generated inputs. A sorting function, for example, should satisfy properties such as:
+
+1. Output is ordered.
+2. Output contains the same elements as input.
+3. Sorting an already sorted list does not change it.
+4. Sorting twice has the same result as sorting once (idempotence).
+
+A library such as Hypothesis can generate edge cases and shrink a failing example to a smaller counterexample. Property-based testing complements, rather than eliminates, carefully selected examples. Keep invariants precise and avoid writing properties that merely restate the implementation.
+
+## 24. Coverage and mutation testing
+
+Line coverage tells you which executable lines ran. Branch coverage adds information about which control-flow outcomes ran. Neither tells you whether the assertions would detect a defect.
+
+Mutation testing changes code in small ways—such as replacing `>` with `>=`—and checks whether the suite fails. A surviving mutation may indicate a missing assertion, but it may also be equivalent under the program's valid input domain. Investigate rather than treating every surviving mutation as proof of poor tests.
+
+Use coverage to find untested areas, not as a target to maximize blindly. A high percentage can coexist with weak behavioral checks.
+
+## 25. Test architecture, speed, and CI strategy
+
+A useful suite often has a test pyramid shape:
+
+~~~text
+          /\
+         /E2E\          few, broad, slower
+        /-----\
+       /Integr.\        focused component boundaries
+      /---------\
+     /   Unit    \      many, fast, deterministic
+    /-------------\
+~~~
+
+This is a heuristic, not a mandatory numeric ratio. Place tests at the lowest layer that can meaningfully verify the behavior. Keep a smaller set of end-to-end tests for critical workflows.
+
+A practical CI sequence:
+1. Formatting and lint checks.
+2. Static type checking.
+3. Fast unit tests.
+4. Integration tests with isolated services or containers.
+5. End-to-end tests in a controlled environment.
+6. Coverage or mutation analysis where justified.
+
+Parallel test execution requires isolation: no shared mutable global state, fixed ports, or common output files. Mark tests that need external services and keep credentials out of source control.
+
+## 26. Debugging flaky and failing tests
+
+When a test fails:
+1. Read the first failure and traceback, not just the final summary.
+2. Reproduce the single test in isolation.
+3. Determine whether the failure is deterministic.
+4. Inspect inputs, environment, clock, random seed, filesystem, and external dependencies.
+5. Reduce the case to the smallest failing behavior.
+6. Fix the product defect or the test's invalid assumption; do not add sleeps or broad retries to hide uncertainty.
+7. Re-run the isolated test, relevant module, and full suite.
+
+A flaky test is a reliability defect in the feedback system. Track it, isolate the cause, and repair it rather than routinely rerunning until green.
+
+## 27. When not to test an implementation detail
+
+Do not assert private helper call counts, exact internal data structures, or incidental log messages when callers cannot observe them and they are not contractual. Such tests block refactoring without improving confidence.
+
+Test an implementation detail only when it is itself a requirement: for example, a security audit may require that a sensitive operation is never invoked, or a performance contract may constrain the number of external calls. Prefer observable behavior and stable boundaries.
+
+## 28. Extended labs, interview prompts, flashcards, quiz, and challenge
+
+**Labs**
+1. Port a small unittest suite to pytest and compare readability.
+2. Build a yield fixture that opens a resource and always closes it.
+3. Parametrize normal, boundary, and invalid inputs.
+4. Replace a remote sender with a fake and then a mock; explain what each verifies.
+5. Test a function that reads and writes files using `tmp_path`.
+6. Write an async test that coordinates using `asyncio.Event`, not sleep.
+7. Add property-based invariants to a collection utility.
+8. Run coverage and identify a line that executes without a meaningful assertion.
+9. Introduce a deliberate mutation and confirm a test detects it.
+
+**Interview prompts**
+- How does unittest create and run test cases?
+- How do pytest fixtures handle setup and teardown?
+- What is the difference between a stub, fake, mock, and spy?
+- Why patch a name where it is looked up?
+- How do you avoid race conditions in async tests?
+- What does branch coverage add beyond line coverage?
+- What is a useful property-based test?
+- How do you diagnose a flaky test?
+- What belongs in unit versus integration tests?
+
+**Flashcards**
+- Q: What is Arrange/Act/Assert? A: Setup, execute, verify.
+- Q: What does a yield fixture do? A: Runs setup before yield and teardown after the test.
+- Q: What is a fake? A: A lightweight working implementation of a dependency.
+- Q: What does tmp_path provide? A: A unique temporary directory for a test.
+- Q: Does 100% line coverage prove correctness? A: No, it does not prove assertions detect defects.
+- Q: Why patch at the lookup site? A: The code under test uses the name bound in its own namespace.
+- Q: Why avoid sleep in async tests? A: Timing guesses create slow and flaky tests.
+
+**Mini quiz**
+1. Why is a function-scoped fixture often the safest default?
+2. How can a mock make a test pass while the real integration is broken?
+3. What happens if a pytest.raises block sees no exception?
+4. Why should async tests await the coroutine?
+5. What does mutation testing measure that line coverage does not?
+6. How can shared files break parallel tests?
+7. When is it appropriate to assert an internal call count?
+
+**Challenge — production test strategy:** create a service with a pure domain layer, a repository interface, a SQLite adapter, and an async notification gateway. Build unit tests for domain rules, integration tests for persistence, isolated tests for the gateway contract, and one end-to-end workflow. Add failure and cancellation cases, document fixture scopes, and explain what confidence each test layer provides.
+
+**Official references**
+- [unittest](https://docs.python.org/3/library/unittest.html)
+- [unittest.mock](https://docs.python.org/3/library/unittest.mock.html)
+- [pytest documentation](https://docs.pytest.org/en/stable/)
+- [pytest fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html)
+- [pytest parametrization](https://docs.pytest.org/en/stable/how-to/parametrize.html)
+- [Hypothesis](https://hypothesis.readthedocs.io/en/latest/)
+- [coverage.py](https://coverage.readthedocs.io/)
