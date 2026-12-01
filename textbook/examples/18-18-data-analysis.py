@@ -7,4 +7,4 @@ sales = pd.DataFrame(
      {"region": "east", "amount": 5}]
 )
 summary = sales.groupby("region", as_index=False)["amount"].sum()
-assert dict(zip(summary["region"], summary["amount"])) == {"east": 15, "west": 7}
+assert dict(zip(summary["region"], summary["amount"], strict=True)) == {"east": 15, "west": 7}
