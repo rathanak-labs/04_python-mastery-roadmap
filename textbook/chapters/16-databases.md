@@ -120,7 +120,7 @@ Use parameterized queries, constraints, explicit transactions, connection poolin
 - [Django transaction management](https://docs.djangoproject.com/en/5.2/topics/db/transactions/)
 - [DB-API 2.0, PEP 249](https://peps.python.org/pep-0249/)
 
-## 13. Line-by-line worked lab: atomic stock reservation
+## 12. Line-by-line worked lab: atomic stock reservation
 
 ~~~python
 import sqlite3
@@ -168,7 +168,7 @@ For a concurrent production database, confirm the engine's isolation/locking sem
 3. Why inspect a query plan before adding indexes?
 
 
-## 14. Worked execution trace: transaction rollback on failure
+## 13. Worked execution trace: transaction rollback on failure
 
 ~~~python
 import sqlite3
