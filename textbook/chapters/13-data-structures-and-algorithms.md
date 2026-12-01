@@ -315,9 +315,9 @@ A dictionary or set uses a hash table. Conceptually, Python computes a hash from
 
 The key invariant is:
 
-```python
+~~~text
 a == b  implies  hash(a) == hash(b)
-```
+~~~
 
 The reverse is not required. Two unequal objects may have the same hash.
 
