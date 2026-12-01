@@ -120,3 +120,30 @@ Use unittest when you want a built-in framework and xUnit-style classes. Use pyt
 - [pytest documentation](https://docs.pytest.org/en/stable/)
 - [pytest parametrization](https://docs.pytest.org/en/stable/how-to/parametrize.html)
 - [pytest fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html)
+
+## 13. Line-by-line worked lab: parametrized tests and an exception assertion
+
+~~~python
+import pytest
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("3", 3), ("0", 0), ("-2", -2)],
+)
+def test_parse_int(raw, expected):
+    assert int(raw) == expected
+
+def test_bad_integer():
+    with pytest.raises(ValueError):
+        int("three")
+~~~
+
+1. Import pytest.
+2. The parametrize decorator supplies multiple argument sets to one test function.
+3. Each tuple provides raw input and expected result.
+4. pytest runs the test once for each parameter pair.
+5. assert checks the observed value against the expected value.
+6. raises is a context manager that passes only when the expected exception occurs.
+7. If int("three") did not raise ValueError, the test would fail.
+
+Tests should target your application function, not merely Python's built-in int; this compact example isolates the testing mechanics.

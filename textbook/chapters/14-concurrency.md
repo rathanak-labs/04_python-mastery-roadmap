@@ -137,3 +137,33 @@ Measure throughput, latency, CPU utilization, memory, and error rate. For a smal
 - [concurrent.futures](https://docs.python.org/3/library/concurrent.futures.html)
 - [threading](https://docs.python.org/3/library/threading.html)
 - [multiprocessing](https://docs.python.org/3/library/multiprocessing.html)
+
+## 13. Line-by-line worked lab: concurrent coroutines
+
+~~~python
+import asyncio
+
+async def task(name, delay):
+    await asyncio.sleep(delay)
+    return name
+
+async def main():
+    async with asyncio.TaskGroup() as group:
+        first = group.create_task(task("A", 0.2))
+        second = group.create_task(task("B", 0.1))
+    return first.result(), second.result()
+
+print(asyncio.run(main()))
+~~~
+
+1. Import asyncio.
+2. async def defines a coroutine function.
+3. Calling task creates a coroutine object; it does not by itself run it.
+4. await suspends the coroutine while the timer is pending, allowing the event loop to run other tasks.
+5. main creates a TaskGroup context that owns both tasks.
+6. create_task schedules each coroutine in the group.
+7. Exiting the TaskGroup waits for its tasks and propagates failures.
+8. result reads each completed task's result.
+9. asyncio.run creates/runs/closes the top-level event loop.
+
+The example overlaps waits; it does not execute CPU-bound Python code in parallel.

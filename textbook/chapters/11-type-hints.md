@@ -119,3 +119,24 @@ Annotate public function inputs and returns first. Use precise types for domain 
 - [PEP 484: Type Hints](https://peps.python.org/pep-0484/)
 - [PEP 544: Protocols](https://peps.python.org/pep-0544/)
 - [Python typing specification](https://typing.python.org/en/latest/)
+
+## 13. Line-by-line worked lab: type a structural dependency
+
+~~~python
+from typing import Protocol
+
+class Sender(Protocol):
+    def send(self, message: str) -> None:
+        ...
+
+def notify(sender: Sender, message: str) -> None:
+    sender.send(message)
+~~~
+
+1. Protocol is imported to describe structural behavior for static type checking.
+2. Sender declares the method shape a caller requires.
+3. The ellipsis is a placeholder body; it does not implement sending.
+4. notify accepts any object that provides a compatible send method.
+5. The call is checked by a type checker against the protocol contract.
+
+A class need not inherit Sender to satisfy it structurally. Runtime hints do not prove that an arbitrary external object is safe; validate untrusted values at runtime.

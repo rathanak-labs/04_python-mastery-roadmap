@@ -152,3 +152,35 @@ Use built-in containers and algorithms first. Choose a structure by the operatio
 - [collections.deque](https://docs.python.org/3/library/collections.html#collections.deque)
 - [heapq](https://docs.python.org/3/library/heapq.html)
 - [Sorting HOWTO](https://docs.python.org/3/howto/sorting.html)
+
+## 13. Line-by-line worked lab: breadth-first search
+
+~~~python
+from collections import deque
+
+def shortest_unweighted_path(graph, start, goal):
+    queue = deque([(start, [start])])
+    visited = {start}
+    while queue:
+        node, path = queue.popleft()
+        if node == goal:
+            return path
+        for neighbor in graph[node]:
+            if neighbor not in visited:
+                visited.add(neighbor)
+                queue.append((neighbor, path + [neighbor]))
+    return None
+~~~
+
+1. deque provides efficient removal from the left.
+2. The queue stores the current node and path used to reach it.
+3. visited prevents revisiting vertices and infinite cycling.
+4. while continues until the frontier is empty.
+5. popleft explores nodes in FIFO order, which gives breadth-first traversal.
+6. If the current node is the goal, return its path.
+7. Iterate through adjacent vertices.
+8. Mark a neighbor visited when enqueuing, not when later dequeuing, so it is not queued repeatedly.
+9. Append the neighbor and extended path.
+10. Return None if no route exists.
+
+For an adjacency-list graph, traversal is O(V + E). This teaching version copies path lists and can use more than O(V) auxiliary memory; a production version stores parent pointers and reconstructs the path once.

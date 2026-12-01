@@ -123,3 +123,24 @@ Use a high-level HTTP client for application APIs. Use raw sockets when learning
 - [http.client](https://docs.python.org/3/library/http.client.html)
 - [HTTP Semantics, RFC 9110](https://www.rfc-editor.org/rfc/rfc9110)
 - [TLS 1.3, RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)
+
+## 13. Line-by-line worked lab: bounded HTTP read
+
+~~~python
+from urllib.request import Request, urlopen
+
+def fetch_status(url):
+    request = Request(url, headers={"User-Agent": "learning-client/1.0"})
+    with urlopen(request, timeout=3.0) as response:
+        body = response.read(4096)
+        return response.status, body
+~~~
+
+1. Request constructs an HTTP request with an explicit user-agent.
+2. urlopen performs blocking network I/O.
+3. timeout bounds relevant blocking operations such as connection/read waits; it is not a complete workflow deadline.
+4. with closes the response resource on normal and exceptional exits.
+5. read(4096) limits this read to at most 4096 bytes.
+6. The function returns a status code and raw bytes; decoding and schema validation belong to the caller.
+
+A production client also needs an overall deadline, content-type checks, redirect/SSRF policy, response-size limits, retry classification, and safe logging.
