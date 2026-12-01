@@ -169,3 +169,51 @@ The policy can be replaced with a no-fee or fixed-fee function without changing 
 1. When is a plain callable better than a Strategy class?
 2. Why can an over-generalized repository be harmful?
 3. What does Liskov substitution require behaviorally?
+
+## 14. Production-oriented worked lab: isolate a third-party API with an Adapter
+
+Third-party SDKs change their method names, units, and error types. An adapter keeps those details at the boundary so application code depends on a small stable contract.
+
+~~~python
+from typing import Protocol
+
+
+class PaymentGateway(Protocol):
+    def charge(self, amount: float) -> str:
+        """Charge an amount expressed in major currency units."""
+
+
+class LegacyGateway:
+    def charge_cents(self, cents: int) -> dict[str, str]:
+        return {"transaction": f"legacy-{cents}"}
+
+
+class LegacyGatewayAdapter:
+    def __init__(self, gateway: LegacyGateway) -> None:
+        self._gateway = gateway
+
+    def charge(self, amount: float) -> str:
+        if amount <= 0:
+            raise ValueError("amount must be positive")
+        cents = round(amount * 100)
+        response = self._gateway.charge_cents(cents)
+        return response["transaction"]
+
+
+def record_payment(gateway: PaymentGateway, amount: float) -> str:
+    return gateway.charge(amount)
+
+
+adapter = LegacyGatewayAdapter(LegacyGateway())
+assert record_payment(adapter, 12.50) == "legacy-1250"
+~~~
+
+Execution walkthrough:
+1. PaymentGateway is a Protocol: it describes the behavior the application needs without requiring inheritance.
+2. LegacyGateway exposes a different method and accepts integer cents.
+3. LegacyGatewayAdapter translates the application contract into the SDK contract and converts the response into a stable string.
+4. record_payment depends only on the protocol, not the legacy class.
+5. The assertion checks the adapter's observable contract.
+
+In production, use Decimal or integer minor currency units for money rather than binary float; this compact example uses float only to keep the adapter mechanics visible. Also translate provider-specific exceptions into domain-level errors, set timeouts, and make retry behavior depend on idempotency. A fake PaymentGateway can test record_payment without network access.
+
