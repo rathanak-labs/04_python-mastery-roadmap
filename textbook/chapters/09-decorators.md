@@ -139,7 +139,7 @@ Decorator overhead adds a function call and wrapper logic; measure if the path i
 - [functools.wraps](https://docs.python.org/3/library/functools.html#functools.wraps)
 - [PEP 612: ParamSpec](https://peps.python.org/pep-0612/)
 
-## 13. Line-by-line worked lab: preserve callable metadata
+## 11. Line-by-line worked lab: preserve callable metadata
 
 ~~~python
 from functools import wraps
@@ -187,7 +187,7 @@ If the wrapper omitted return result, multiply would return None. The wrapper cl
 3. What must a decorator consider when wrapping an async function?
 
 
-## 14. Worked execution trace: decorator application order
+## 12. Worked execution trace: decorator application order
 
 ~~~python
 def mark(label):
