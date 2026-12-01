@@ -394,3 +394,219 @@ Design an inventory/order platform with API, domain model, application services,
 
 Architecture is about making important system decisions explicit. Good boundaries keep business policy cohesive, dependencies understandable, data ownership clear, and operations diagnosable. A modular monolith is often the simplest architecture that preserves these qualities. Distributed services should be introduced only when independent ownership, deployment, scaling, or fault isolation justifies their cost.
 
+
+
+## 23. Start from a use case and its invariants
+
+Architecture should be driven by important behavior, not by a folder structure chosen in advance. A use case describes an actor's goal and the rules that must remain true while achieving it.
+
+For an inventory system, “receive stock” might have these invariants:
+- SKU is normalized before persistence.
+- Quantity must be positive.
+- A successful receipt changes stock exactly once.
+- Failed validation does not change stock.
+- The operation can be audited.
+
+The architecture should make these invariants hard to bypass. If both an HTTP endpoint and a scheduled import can receive stock, the business rule belongs in a shared application/domain boundary, not only in the HTTP route.
+
+## 24. Domain model and application service responsibilities
+
+A domain model represents business concepts and invariants. An application service coordinates a use case: loading state, invoking domain behavior, persisting changes, and publishing outcomes at the correct boundary.
+
+Avoid two extremes:
+- **Anemic domain model:** all rules live in procedural service code while domain objects are passive data bags.
+- **Overbuilt domain model:** every simple record becomes a complex hierarchy with factories, repositories, and abstractions that add no useful protection.
+
+Choose the smallest model that expresses real invariants. Python dataclasses can represent values and entities, but a dataclass does not automatically enforce business validity.
+
+## 25. Dependency direction and the composition root
+
+Dependency inversion is easiest to understand when the application core owns the interface it needs and the outer layer supplies an implementation.
+
+```text
+composition root
+  | constructs concrete adapter
+  | injects adapter
+  v
+application service ---> repository Protocol
+                              ^
+                              |
+                        SQL adapter
+```
+
+The composition root is the place where concrete objects are assembled: CLI startup, web application factory, worker entry point, or dependency container configuration. Keep object construction near the edge. This makes the dependency graph visible and avoids hidden global service locators.
+
+Constructor injection is usually straightforward in Python. Function parameters can also inject dependencies for small use cases. Avoid passing a huge “container” object everywhere; that hides what a component actually needs.
+
+## 26. Configuration and environment boundaries
+
+Configuration belongs at the application boundary. Read environment variables and configuration files once, validate them, and pass typed settings into components. Do not let domain objects read process environment variables directly.
+
+A settings object can make required values explicit:
+
+```python
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    request_timeout_seconds: float
+    debug: bool = False
+```
+
+The frozen dataclass prevents attribute reassignment, but it does not validate semantic constraints by itself. Validate that timeouts are positive, secrets are present, and environment-specific values are safe before starting the service. Do not log credentials.
+
+## 27. API contracts and versioning
+
+A module boundary, function interface, HTTP API, and event schema are all contracts. A contract should state:
+- accepted input and validation rules;
+- successful output;
+- errors and retryability;
+- idempotency behavior;
+- ownership and lifecycle;
+- compatibility expectations.
+
+For external APIs, use backward-compatible evolution where practical: add optional fields, avoid silently changing meanings, and version breaking changes. Consumers should ignore unknown optional fields where the format and contract permit. Event schemas need the same discipline because messages can remain in queues or logs long after a producer deploys.
+
+Python type hints improve tooling and communication but do not validate untrusted runtime input. Validate at the boundary before constructing domain values.
+
+## 28. Failure modes are part of the design
+
+For each dependency, ask what happens when it is slow, unavailable, returns malformed data, or succeeds while the caller times out.
+
+| Failure | Possible design response |
+|---|---|
+| Database unavailable | Fail clearly, bounded retry only where safe, health/readiness status |
+| Network timeout | Deadline, idempotent retry policy, useful error classification |
+| Duplicate message | Idempotent consumer and durable processed-event record |
+| Partial workflow failure | Saga/compensation or explicit pending state |
+| Worker crash | Durable queue, visibility timeout, retry/dead-letter policy |
+| Invalid user input | Boundary validation and stable error response |
+
+Retries can amplify an outage. Use bounded attempts, exponential backoff with jitter, and an overall deadline. Retry only operations whose semantics make repetition safe. A timeout does not prove the remote operation failed; the server may have completed it while the response was lost.
+
+## 29. Security architecture and trust boundaries
+
+Treat input from users, queues, files, and remote services as untrusted. Define where authentication occurs, where authorization is enforced, and which component owns sensitive data.
+
+- Authenticate the caller at the appropriate edge.
+- Authorize each sensitive use case; do not rely only on hidden UI controls.
+- Apply least privilege to database and service credentials.
+- Keep secrets out of source control, logs, and exception messages.
+- Validate file paths, payload sizes, and external URLs.
+- Separate public and internal network access.
+- Audit sensitive actions without logging unnecessary personal data.
+
+Security is not a middleware-only concern. A domain operation should not be callable through an alternate entry point that bypasses its authorization policy.
+
+## 30. Background work and asynchronous boundaries
+
+Use a background worker when work is long-running, retryable, or should not hold an interactive request open. Define:
+- queue durability and delivery semantics;
+- message schema and versioning;
+- idempotency key;
+- retry and dead-letter behavior;
+- maximum attempts and processing deadline;
+- observability and operator replay procedure.
+
+A queue creates an eventual-consistency boundary. The API may return “accepted” before the work is complete. Make that state visible to clients and document what happens if processing fails. Do not treat an in-process background task as durable work across process restarts.
+
+## 31. Deployment topology follows ownership and failure needs
+
+A modular monolith may deploy as one API process plus separate worker processes using the same codebase and database. This provides operational separation without immediately creating independent network services.
+
+```text
+                  +--> API process ------+
+client --> load balancer                  |
+                  +--> worker process ---+--> database
+                         ^                |
+                         |                |
+                       queue <--- outbox -+
+```
+
+The exact topology depends on throughput, isolation, and deployment constraints. Separate processes can scale differently while preserving one application codebase. A separate microservice adds a network and ownership boundary; use it when that boundary has independent value.
+
+## 32. Observability: logs, metrics, and traces
+
+- **Logs** explain discrete events and failures. Use structured fields such as request ID, operation name, and outcome.
+- **Metrics** aggregate behavior over time: request count, error rate, queue depth, and latency distributions.
+- **Traces** show the path and timing of work across components and dependencies.
+
+Do not use high-cardinality values such as raw user IDs as metric labels. Avoid logging secrets or full sensitive payloads. A correlation/request ID should be propagated across service and worker boundaries where appropriate.
+
+Health checks have different meanings:
+- **Liveness:** should this process be restarted?
+- **Readiness:** can it safely receive work now?
+- **Dependency health:** what is the status of a remote dependency?
+
+A readiness check should not necessarily fail merely because an optional reporting dependency is unavailable. Design health semantics around whether the process can fulfill its primary responsibility.
+
+## 33. Testing architecture through boundaries
+
+Use different test levels for different risks:
+- Unit tests for domain rules and application decisions.
+- Adapter contract tests to verify implementations satisfy port behavior.
+- Integration tests for database transactions, migrations, and external integration semantics.
+- API tests for transport contracts, authentication, and error mapping.
+- End-to-end tests for a small number of critical workflows.
+
+A fake adapter makes policy tests fast, but it cannot prove SQL transaction behavior. Keep integration tests for the behavior that only the real infrastructure can establish. Avoid mocking every internal method; tests should protect meaningful contracts rather than mirror implementation structure.
+
+## 34. Architecture metrics and warning signs
+
+There is no universal architecture score. Useful signals include:
+- number of modules importing private internals from other modules;
+- circular dependencies;
+- changes that require coordinated edits across unrelated areas;
+- frequency of production incidents at a boundary;
+- time required to run a focused test suite;
+- deployment coupling between independently owned capabilities;
+- unclear data ownership and duplicated business rules.
+
+Treat metrics as prompts for investigation, not automatic refactoring triggers. A high number of modules is not inherently good or bad; cohesion and change locality matter more.
+
+## 35. Practice progression, interview prompts, flashcards, and quiz
+
+**Level 1 — Beginner**
+1. Describe a user workflow and list its invariants.
+2. Draw the API, application service, domain, and repository boundaries.
+
+**Level 2 — Intermediate**
+1. Implement a use case with constructor-injected repository Protocol.
+2. Add an in-memory fake and an adapter contract test.
+3. Move environment/configuration access to the composition root.
+
+**Level 3 — Advanced**
+1. Design an outbox and idempotent consumer.
+2. Define retry, deadline, and compensation behavior for a multi-step workflow.
+3. Create an ADR for a real architecture choice and state its reconsideration trigger.
+
+**Level 4 — Interview**
+1. How do you decide whether a module should become a service?
+2. What belongs in the domain layer versus application layer?
+3. Why does a timeout create an ambiguous outcome?
+4. How do you test an adapter without mocking its internals?
+5. What is the difference between liveness and readiness?
+
+**Level 5 — Real-world project**
+Design and implement a vertical slice for an inventory/order platform. Include API contract, domain invariants, application service, repository port, SQL adapter, transaction boundary, outbox event, idempotent worker, observability, and tests. Write ADRs for at least two important trade-offs.
+
+**Flashcards**
+- Q: What is a composition root? A: The boundary where concrete dependencies are constructed and injected.
+- Q: Why validate configuration at startup? A: To fail early and keep environment concerns outside core policy.
+- Q: Why is retry after timeout ambiguous? A: The remote operation may have succeeded even though its response was lost.
+- Q: What is an outbox? A: A durable event record written in the same transaction as the business change.
+- Q: What does readiness mean? A: Whether a process can safely receive work now.
+
+**Mini quiz**
+1. Why should domain rules not read environment variables?
+2. Why is an in-memory fake insufficient to prove SQL isolation behavior?
+3. What makes a queue an eventual-consistency boundary?
+4. Why can retries worsen an outage?
+5. How should a system expose a long-running job's state?
+
+## Chapter 24 summary
+
+Good architecture begins with use cases, invariants, quality attributes, and change pressures. It makes dependency direction, composition, data ownership, contracts, failure handling, security, deployment, and observability explicit. A modular monolith can provide strong internal boundaries without the operational cost of distributed services. Architecture should evolve when evidence and requirements justify the next boundary.
+
