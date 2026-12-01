@@ -181,3 +181,62 @@ The generator retains its local iterator and instruction position while suspende
 1. Why is an iterator usually single-pass?
 2. When is a list better than a generator?
 3. How can a suspended generator accidentally keep a resource alive?
+
+
+## 14. Worked execution trace: generator suspension and resumption
+
+~~~python
+def events():
+    print("start")
+    received = yield "ready"
+    print("received:", received)
+    yield "done"
+
+
+stream = events()
+print("created")
+print(next(stream))
+print(stream.send("go"))
+try:
+    next(stream)
+except StopIteration:
+    print("finished")
+~~~
+
+**Expected output**
+
+~~~text
+created
+start
+ready
+received: go
+done
+finished
+~~~
+
+**Execution model**
+1. Calling `events()` creates a generator object. No body statements have executed yet.
+2. Printing `created` happens before the generator is advanced.
+3. `next(stream)` starts the generator and runs until the first `yield`.
+4. The yielded string becomes the result of `next`; execution suspends at that yield expression.
+5. `stream.send("go")` resumes the generator. The value `"go"` becomes the result of the suspended `yield` expression and is assigned to `received`.
+6. Execution continues until the second yield, which returns `"done"` to the caller.
+7. The following `next` resumes the generator, reaches the end of the function, and raises `StopIteration` to signal exhaustion.
+
+**Memory picture**
+
+~~~text
+stream ──► generator object
+              |
+              +-- instruction position: suspended yield
+              +-- local received: "go"
+              +-- execution state: resumable
+~~~
+
+A generator's local variables persist across suspension. This is why it can act like a small state machine without manually storing every state transition in an external object.
+
+**Important distinction:** `send(value)` cannot send a non-None value to a generator that has not started. Start it with `next(stream)` or `stream.send(None)` first.
+
+**Complexity:** advancing one generator step is generally O(1) excluding the work performed between yields. A complete pass over n produced values is O(n); a generator retains its frame state rather than an O(n) result list.
+
+**Practice:** add a third yield, call `close()` while suspended, and use `try/finally` inside the generator to observe cleanup.
