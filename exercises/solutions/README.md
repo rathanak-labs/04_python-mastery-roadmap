@@ -51,24 +51,36 @@ See [the Level 3 exercise contracts and explanations](../intermediate/README.md)
 | Algorithms | binary_search, bfs_shortest_path, top_k_frequent | Correctness and complexity analysis |
 
 Run the intermediate tests with **python -m pytest tests/test_intermediate_solutions.py**.
-The installable package has its own tests under library_demo/tests and is
-included in the repository's CI workflow.
+
+## Advanced set
+
+See [the Level 4 exercise contracts and explanations](../advanced/README.md).
+
+| Exercise | Public API / entry point | Main learning objective |
+|---|---|---|
+| Async worker pool | AsyncWorkerPool, JobResult, PoolClosedError | Bounded queue, backpressure, timeout, graceful shutdown, cancellation |
+
+Run advanced tests with **python -m pytest tests/test_advanced_solutions.py**.
+
+The installable Level 3 package has its own tests under
+library_demo/tests and is included in the repository's CI workflow.
 
 ## Run the tests
 
 From the repository root:
 
-~~~bash
+```bash
 python -m pytest
-~~~
+```
 
 Or run individual suites:
 
-~~~bash
+```bash
 python -m pytest tests/test_beginner_solutions.py
 python -m pytest tests/test_easy_solutions.py
 python -m pytest tests/test_intermediate_solutions.py
-~~~
+python -m pytest tests/test_advanced_solutions.py
+```
 
 ## Complexity notes
 
@@ -105,3 +117,4 @@ ordinary hashing assumptions. They are not wall-clock guarantees.
 - Easy-level parsing distinguishes syntax/format errors from structurally invalid records. CSV values remain strings to avoid implicit data conversion.
 - The JSON Lines generator and batch iterator make consumption demand-driven, limiting unnecessary reads and intermediate storage.
 - Intermediate examples emphasize contracts, cleanup guarantees, dependency inversion, and explicit complexity assumptions.
+- Advanced examples emphasize bounded resources, structured concurrency, cancellation, and failure-aware tests.
