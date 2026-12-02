@@ -9,7 +9,6 @@ from pathlib import Path
 from capstone.config import Settings
 from capstone.http import create_app
 
-
 TOKEN = "test-token-that-is-long-enough-123"
 
 

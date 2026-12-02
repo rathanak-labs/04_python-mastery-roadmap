@@ -16,7 +16,6 @@ from capstone.domain import IdempotencyConflict
 from capstone.repository import SQLiteInventoryRepository
 from capstone.service import ReceiveStock
 
-
 logger = logging.getLogger("capstone.http")
 _REQUEST_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{1,64}\Z")
 

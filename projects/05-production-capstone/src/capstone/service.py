@@ -6,7 +6,6 @@ from hashlib import sha256
 from capstone.domain import InventoryItem, StockReceipt
 from capstone.repository import SQLiteInventoryRepository
 
-
 _SKU_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 _KEY_PATTERN = re.compile(r"[A-Za-z0-9._:-]{8,128}\Z")
 
