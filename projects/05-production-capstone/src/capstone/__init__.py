@@ -1,0 +1,1 @@
+"""Production capstone inventory service."""
