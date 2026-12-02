@@ -1,11 +1,11 @@
 """Integration tests for the production capstone's first vertical slice."""
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 

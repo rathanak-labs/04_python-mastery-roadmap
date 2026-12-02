@@ -1,9 +1,9 @@
 """SQLite adapter with transactional, checksum-verified schema migrations."""
 
+import sqlite3
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
-import sqlite3
 
 from capstone.domain import IdempotencyConflict, InventoryItem, StockReceipt
 
@@ -69,7 +69,10 @@ class SQLiteInventoryRepository:
                         (version,),
                     ).fetchone()
                     if applied is not None:
-                        if applied["name"] != migration_path.name or applied["checksum"] != checksum:
+                        if (
+                            applied["name"] != migration_path.name
+                            or applied["checksum"] != checksum
+                        ):
                             raise RuntimeError(
                                 f"applied migration {version} changed; add a new migration instead"
                             )

@@ -1,8 +1,8 @@
 """Small structured-logging setup using only the Python standard library."""
 
-from datetime import datetime, timezone
 import json
 import logging
+from datetime import UTC, datetime
 
 
 class JsonLogFormatter(logging.Formatter):
@@ -10,7 +10,7 @@ class JsonLogFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, object] = {
-            "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc)
+            "timestamp": datetime.fromtimestamp(record.created, tz=UTC)
             .isoformat(timespec="milliseconds")
             .replace("+00:00", "Z"),
             "level": record.levelname,
