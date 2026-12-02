@@ -1,7 +1,7 @@
 """Application use case and input validation."""
 
-from hashlib import sha256
 import re
+from hashlib import sha256
 
 from capstone.domain import InventoryItem, StockReceipt
 from capstone.repository import SQLiteInventoryRepository
@@ -31,7 +31,7 @@ class ReceiveStock:
         ):
             raise ValueError("Idempotency-Key must be 8-128 safe ASCII characters")
 
-        request_hash = sha256(f"{normalized_sku}\0{quantity}".encode("utf-8")).hexdigest()
+        request_hash = sha256(f"{normalized_sku}\0{quantity}".encode()).hexdigest()
         return self._repository.receive_stock(
             idempotency_key=idempotency_key,
             request_hash=request_hash,

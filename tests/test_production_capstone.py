@@ -1,10 +1,10 @@
 """Integration tests for the production capstone's first vertical slice."""
 
-from io import BytesIO
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from io import BytesIO
+from pathlib import Path
 
 from capstone.config import Settings
 from capstone.http import create_app

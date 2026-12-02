@@ -1,7 +1,7 @@
 """SQLite persistence with an atomic inventory and receipt-ledger transaction."""
 
-from contextlib import closing
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from capstone.domain import IdempotencyConflict, InventoryItem, StockReceipt
