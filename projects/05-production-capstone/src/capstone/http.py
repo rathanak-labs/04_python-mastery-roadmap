@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from capstone.config import Settings
 from capstone.domain import IdempotencyConflict
+from capstone.ports import InventoryRepository
 from capstone.repository import SQLiteInventoryRepository
 from capstone.service import ReceiveStock
 
@@ -25,7 +26,7 @@ class RequestTooLarge(Exception):
 
 
 class InventoryApplication:
-    def __init__(self, settings: Settings, repository: SQLiteInventoryRepository) -> None:
+    def __init__(self, settings: Settings, repository: InventoryRepository) -> None:
         self._settings = settings
         self._repository = repository
         self._receive_stock = ReceiveStock(repository)
@@ -125,7 +126,7 @@ class InventoryApplication:
                 {"error": "idempotency_key_reused"},
                 request_id,
             )
-        except (ValueError, json.JSONDecodeError) as error:
+        except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
             return self._respond(
                 start_response,
                 HTTPStatus.BAD_REQUEST,
@@ -184,6 +185,10 @@ class InventoryApplication:
         request_id: str,
         extra_headers: list[tuple[str, str]] | None = None,
     ) -> list[bytes]:
+        logger.info(
+            "http_response",
+            extra={"request_id": request_id, "status_code": status.value},
+        )
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
         headers = [
             ("Content-Type", "application/json; charset=utf-8"),

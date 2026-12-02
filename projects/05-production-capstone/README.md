@@ -6,15 +6,10 @@ Build and operate a small inventory service as a portfolio-grade production syst
 
 The service tracks stock by SKU and accepts stock receipts. Every write requires authentication and an idempotency key so a client can safely retry after an uncertain network outcome.
 
-### First vertical slice
+### Implemented milestones
 
-- Python 3.11+, standard library only; WSGI HTTP interface.
-- Validated startup configuration; no secrets committed to source.
-- SQLite persistence with transactional inventory and receipt-ledger writes.
-- Idempotency keys replay the original result for the same request and return 409 if reused for different data.
-- Bearer-token authentication for writes using hmac.compare_digest.
-- Liveness/readiness endpoints, bounded request bodies, request IDs, and safe error responses.
-- Automated tests for success, validation, authentication, replay, conflicts, readiness, and persistence.
+- **Milestone 1 — working vertical slice:** complete.
+- **Milestone 2 — first hardening increment:** repository Protocol, checksum-verified SQL migrations, structured JSON logs, and migration/concurrency tests. Metrics, tracing, rate limits, and PostgreSQL remain future work.
 
 ## Run locally
 
@@ -26,6 +21,7 @@ python -m venv .venv
 python -m pip install -e .
 export DATABASE_PATH="$PWD/inventory.db"
 export API_TOKEN="replace-this-with-a-long-random-development-token"
+export LOG_LEVEL="INFO"
 python -m capstone.main
 ~~~
 
@@ -81,20 +77,20 @@ WSGI application ---- configuration / auth / request bounds
 ReceiveStock use case ---- domain validation and idempotency digest
     |
     v
-SQLite repository ---- one transaction: inventory + receipt ledger
+InventoryRepository Protocol
     |
-    +---- inventory table
-    +---- stock_receipts table (unique idempotency key)
+    v
+SQLite adapter ---- transaction: inventory + receipt ledger
 ~~~
 
-The HTTP layer contains no SQL. The use case owns application rules. The repository owns persistence and transaction boundaries. Startup constructs dependencies explicitly.
+The HTTP layer contains no SQL. The use case owns application rules. The repository owns persistence and transaction boundaries. The application depends on an InventoryRepository Protocol, while startup selects the SQLite adapter. Versioned SQL migrations are checksum-verified and applied transactionally.
 
-See docs/architecture.md and docs/adr-001-storage-and-http.md.
+See docs/architecture.md, docs/adr-001-storage-and-http.md, and docs/adr-002-migrations-and-repository-port.md.
 
 ## Milestones
 
-1. **Working vertical slice:** configuration, domain, SQLite repository, WSGI API, tests. (Current)
-2. **Hardening:** migration tooling, structured logging, metrics/tracing, rate limits, security review, dependency and build checks.
+1. **Working vertical slice:** complete.
+2. **Hardening:** first increment complete (repository port, migrations, JSON logs); metrics/tracing, rate limits, security review, dependency and build checks remain.
 3. **Operations:** container image, production WSGI server, health probes, graceful shutdown, CI artifact, staging deployment.
 4. **Recovery:** automated backup, restore drill, RPO/RTO, rollback and incident runbooks.
 5. **Scale and evidence:** representative load test, p95/p99 latency and memory measurements, query plans, concurrency/failure drills.
@@ -109,6 +105,7 @@ Do not claim a later milestone is complete until there is runnable evidence for 
 - SQLite suits a single-node first slice; multi-instance production should move to a managed database with a migration plan.
 - Idempotency does not replace authorization, backups, reconciliation, or monitoring.
 - Liveness and readiness are separate: a temporary database outage should not cause restart loops through liveness failures.
+- Structured logs intentionally exclude credentials and request bodies; production log storage still needs access controls and retention policies.
 
 ## Definition of done
 

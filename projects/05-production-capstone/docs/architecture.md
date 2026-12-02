@@ -9,32 +9,42 @@
 5. The SQLite repository opens a connection and starts a write transaction using BEGIN IMMEDIATE.
 6. The repository checks the idempotency ledger. A matching key/hash replays the stored result; a different hash conflicts.
 7. A new receipt updates inventory and inserts the ledger record in one transaction.
-8. The adapter returns a bounded JSON response and correlation ID.
+8. The adapter returns a bounded JSON response and correlation ID; the JSON logger records response status and request ID.
 
 ## Dependency direction
 
 ~~~text
-main -> config -> HTTP adapter -> application use case -> repository
+main -> config -> HTTP adapter -> application use case -> InventoryRepository
                                           |                    |
                                           v                    v
-                                        domain             SQLite
+                                        domain             SQLite adapter
 ~~~
 
-The domain types do not import HTTP or database modules. The HTTP adapter depends on the use case. The use case currently depends on the concrete SQLite repository; extracting a repository Protocol is a planned refactoring milestone.
+The domain types do not import HTTP or database modules. The HTTP adapter depends on the use case. The application depends on the InventoryRepository Protocol in capstone.ports. SQLiteInventoryRepository is the selected adapter, constructed by the composition root. A different adapter can satisfy the same structural contract without changing the use case.
 
 ## Persistence invariant
 
 For each newly accepted receipt, the inventory increment and receipt-ledger insert commit together. If either write fails, the transaction rolls back. The unique idempotency key is enforced by SQLite, not merely by an in-memory check.
 
+## Schema migration policy
+
+Migrations are numbered SQL files. The database records each version, filename, and SHA-256 checksum. Each migration's DDL and its tracking row commit in the same transaction. An applied migration whose name or checksum changes causes startup to fail; schema evolution must add a new migration rather than editing history. The initial migration uses idempotent table creation so an existing milestone-1 database can be adopted without losing rows.
+
+For a future multi-instance deployment, run migrations as a coordinated deployment job rather than allowing every application replica to race at startup.
+
 ## Concurrency model
 
 SQLite's BEGIN IMMEDIATE obtains a reserved write lock before reading current stock, so competing writers cannot both calculate from the same stale quantity and overwrite one another. This serializes writers and is suitable for a small, single-node learning service. It is not a multi-node database architecture.
 
+## Observability
+
+JSON log records include UTC timestamp, severity, logger, message, request ID, and response status where available. The formatter emits only approved fields and never serializes the environment, authorization header, or request body. Database failures include exception details in server logs, so production log destinations must be access-controlled and have retention policies.
+
+Metrics, distributed tracing, and rate limiting are still future hardening tasks.
+
 ## Known limitations
 
 - Single shared bearer token; no end-user identity, roles, or per-resource authorization.
-- No schema migration runner yet; initial schema creation is idempotent but production schema evolution needs versioned migrations.
-- No metrics exporter, distributed tracing, rate limiting, or structured JSON log formatter yet.
 - Local development server only; production needs a supported WSGI server, TLS, process supervision, and deployment automation.
 - No backup automation or restore drill yet.
 - SQLite WAL and file storage assume a suitable local filesystem; do not place this database on an arbitrary network filesystem.

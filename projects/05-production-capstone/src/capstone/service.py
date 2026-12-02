@@ -4,14 +4,14 @@ import re
 from hashlib import sha256
 
 from capstone.domain import InventoryItem, StockReceipt
-from capstone.repository import SQLiteInventoryRepository
+from capstone.ports import InventoryRepository
 
 _SKU_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 _KEY_PATTERN = re.compile(r"[A-Za-z0-9._:-]{8,128}\Z")
 
 
 class ReceiveStock:
-    def __init__(self, repository: SQLiteInventoryRepository) -> None:
+    def __init__(self, repository: InventoryRepository) -> None:
         self._repository = repository
 
     def execute(self, sku: object, quantity: object, idempotency_key: object) -> StockReceipt:

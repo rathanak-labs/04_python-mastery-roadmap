@@ -1,6 +1,9 @@
 """Integration tests for the production capstone's first vertical slice."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
+import logging
+import sqlite3
 import tempfile
 import unittest
 from io import BytesIO
@@ -8,6 +11,9 @@ from pathlib import Path
 
 from capstone.config import Settings
 from capstone.http import create_app
+from capstone.observability import JsonLogFormatter
+from capstone.ports import InventoryRepository
+from capstone.repository import SQLiteInventoryRepository
 
 TOKEN = "test-token-that-is-long-enough-123"
 
@@ -54,6 +60,16 @@ class SettingsTests(unittest.TestCase):
                 {"DATABASE_PATH": "/tmp/capstone.db", "API_TOKEN": "too-short"}
             )
 
+    def test_settings_validate_log_level(self) -> None:
+        with self.assertRaises(ValueError):
+            Settings.from_mapping(
+                {
+                    "DATABASE_PATH": "/tmp/capstone.db",
+                    "API_TOKEN": TOKEN,
+                    "LOG_LEVEL": "VERBOSE",
+                }
+            )
+
 
 class InventoryApiTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -72,6 +88,79 @@ class InventoryApiTests(unittest.TestCase):
         self.assertEqual(live["status"], "live")
         self.assertEqual(ready_status, 200)
         self.assertEqual(ready["status"], "ready")
+
+    def test_legacy_database_is_adopted_without_losing_rows(self) -> None:
+        legacy_path = str(Path(self.temporary_directory.name) / "legacy.db")
+        with sqlite3.connect(legacy_path) as connection:
+            connection.executescript(
+                """
+                CREATE TABLE inventory (
+                    sku TEXT PRIMARY KEY,
+                    quantity INTEGER NOT NULL CHECK (quantity >= 0)
+                );
+                CREATE TABLE stock_receipts (
+                    idempotency_key TEXT PRIMARY KEY,
+                    request_hash TEXT NOT NULL,
+                    sku TEXT NOT NULL,
+                    quantity INTEGER NOT NULL CHECK (quantity > 0),
+                    quantity_after INTEGER NOT NULL CHECK (quantity_after >= 0),
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO inventory (sku, quantity) VALUES ('LEGACY-01', 9);
+                """
+            )
+        repository = SQLiteInventoryRepository(legacy_path)
+        repository.initialize()
+        self.assertEqual(repository.get_inventory("LEGACY-01").quantity, 9)
+        with sqlite3.connect(legacy_path) as connection:
+            versions = connection.execute(
+                "SELECT version, name, length(checksum) FROM schema_migrations"
+            ).fetchall()
+        self.assertEqual(versions, [(1, "001_initial_schema.sql", 64)])
+
+    def test_migrations_are_idempotent_and_protocol_is_structural(self) -> None:
+        repository = SQLiteInventoryRepository(self.settings.database_path)
+        repository.initialize()
+        repository.initialize()
+        self.assertIsInstance(repository, InventoryRepository)
+        with sqlite3.connect(self.settings.database_path) as connection:
+            self.assertEqual(
+                connection.execute("SELECT count(*) FROM schema_migrations").fetchone()[0],
+                1,
+            )
+
+    def test_concurrent_receipts_do_not_lose_updates(self) -> None:
+        repository = SQLiteInventoryRepository(self.settings.database_path)
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            futures = [
+                executor.submit(
+                    repository.receive_stock,
+                    idempotency_key=f"parallel-{index:04d}",
+                    request_hash=f"hash-{index}",
+                    sku="PARALLEL-01",
+                    quantity=1,
+                )
+                for index in range(24)
+            ]
+            receipts = [future.result(timeout=10) for future in futures]
+
+        self.assertEqual(len(receipts), 24)
+        item = repository.get_inventory("PARALLEL-01")
+        self.assertIsNotNone(item)
+        self.assertEqual(item.quantity, 24)
+
+    def test_json_log_formatter_emits_safe_structured_fields(self) -> None:
+        record = logging.LogRecord(
+            "capstone.test", logging.INFO, __file__, 1, "http_response", (), None
+        )
+        record.request_id = "request-123"
+        record.status_code = 200
+        payload = json.loads(JsonLogFormatter().format(record))
+        self.assertEqual(payload["message"], "http_response")
+        self.assertEqual(payload["request_id"], "request-123")
+        self.assertEqual(payload["status_code"], 200)
+        self.assertTrue(payload["timestamp"].endswith("Z"))
+        self.assertNotIn("api_token", payload)
 
     def test_receipt_updates_inventory_and_returns_correlation_id(self) -> None:
         status, headers, receipt = call_wsgi(

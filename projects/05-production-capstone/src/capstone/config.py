@@ -9,6 +9,7 @@ class Settings:
     database_path: str
     api_token: str
     max_request_bytes: int = 16_384
+    log_level: str = "INFO"
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, str]) -> "Settings":
@@ -28,4 +29,8 @@ class Settings:
         if not 1 <= max_request_bytes <= 1_048_576:
             raise ValueError("MAX_REQUEST_BYTES must be between 1 and 1048576")
 
-        return cls(database_path, api_token, max_request_bytes)
+        log_level = values.get("LOG_LEVEL", "INFO").upper()
+        if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError("LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL")
+
+        return cls(database_path, api_token, max_request_bytes, log_level)
